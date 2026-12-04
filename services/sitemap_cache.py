@@ -15,7 +15,7 @@ def discover(key, data):
     source = 'frenchstream' if key == 'frenchstream:catalog' else 'voirdrama'
     if isinstance(data, str) and kind == 'anime':
         from scraper.voiranime_parser import parse_voiranime_list
-        data = [{'slug': i.slug, 'type': 'anime'} for i in parse_voiranime_list(data)]
+        data = [{'slug': i['slug'], 'type': 'anime'} for i in parse_voiranime_list(data) if isinstance(i, dict) and i.get('slug')]
     rows = []
     def walk(value):
         if isinstance(value, list):
