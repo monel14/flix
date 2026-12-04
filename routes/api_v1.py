@@ -291,3 +291,9 @@ async def home(request: Request, top: Literal['day', 'week', 'month'] = 'day'):
     if not success:
         raise HTTPException(502, detail={'code': 'source_unavailable'})
     return {'sections': sections, 'warnings': warnings}
+
+
+@router.get('/sitemap-inventory')
+def sitemap_inventory():
+    from services.sitemap_cache import inventory
+    return {'categories': inventory()}

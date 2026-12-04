@@ -81,6 +81,8 @@ class _Cache:
 
     def set(self, key: str, data: Any, ttl: int) -> None:
         """Enregistre une valeur avec un TTL."""
+        from services.sitemap_cache import remember
+        remember(key, data)
         now = time.time()
         with _conn() as conn:
             conn.execute(

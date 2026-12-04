@@ -12,7 +12,7 @@ $env=fn(string $name,string $fallback='') => (string)($local[$name] ?? $_ENV[$na
 $path=rawurldecode(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH) ?: '/');
 $isRelay=$path==='/backend/search';
 header('X-Content-Type-Options: nosniff');header('Referrer-Policy: strict-origin-when-cross-origin');
-$indexable=in_array($path,['/','/films','/series','/mentions-legales','/contact','/dmca'],true) || (bool)preg_match('~^/(film|serie)/([A-Za-z0-9_-]{1,200})$~D',$path);
+$indexable=in_array($path,['/','/films','/series','/animes','/dramas','/mentions-legales','/contact','/dmca'],true) || (bool)preg_match('~^/(film|serie|anime|drama)/([A-Za-z0-9_-]{1,200})$~D',$path);
 header('Cache-Control: private, no-store');header('X-Robots-Tag: '.($indexable?'index, follow':'noindex, nofollow'));
 if(!in_array($_SERVER['REQUEST_METHOD'],['GET','HEAD'],true)){http_response_code(405);header('Allow: GET, HEAD');exit;}
 $twig=new Twig\Environment(new Twig\Loader\FilesystemLoader($root.'/templates'),['autoescape'=>'html','strict_variables'=>false]);
@@ -20,6 +20,9 @@ $twig->addFunction(new Twig\TwigFunction('detail_link','detailLink'));
 $twig->addFunction(new Twig\TwigFunction('playback_link','playbackLink'));
 $twig->addGlobal('asset_version',substr(hash_file('sha256',__DIR__.'/assets/app.js') ?: 'dev',0,12));
 $twig->addFilter(new Twig\TwigFilter('groupby',function($items,$key){$out=[];foreach($items??[] as $item){$out[$item[$key]??1][]=$item;}return $out;}));
+$canonicalPath=$path;
+if(str_starts_with($path,'/drama/') && isset($_GET['source']) && is_string($_GET['source']) && in_array($_GET['source'],['voirdrama','frenchstream'],true))$canonicalPath.='?'.http_build_query(['source'=>$_GET['source']]);
+$twig->addGlobal('canonical_path',$canonicalPath);
 $twig->addGlobal('indexable',$indexable);$twig->addGlobal('query',[]);$twig->addGlobal('path',$path);
 $twig->addGlobal('contact_email',$env('CONTACT_EMAIL','contact@nokatv.xyz'));
 $render=function(string $template,array $data=[])use($twig){if(http_response_code()>=400){$data['indexable']=false;header('X-Robots-Tag: noindex, nofollow');}echo $twig->render($template,$data);};
@@ -30,32 +33,9 @@ try{
     if($path==='/ma-liste'){$render('saved.twig',['title'=>'Ma liste']);exit;}
     $isDetail=preg_match('~^/(anime|drama|film|serie)/([A-Za-z0-9_-]{1,200})$~D',$path,$detailMatch);
     $isPlayer=preg_match('~^/(regarder-anime|regarder-drama|regarder)/([A-Za-z0-9_-]{1,200})/([A-Za-z0-9_-]{1,220})$~D',$path,$playerMatch);
-    if($path==='/sitemap.xml'){
-        $baseUrl=rtrim($env('APP_URL','https://nokatv.xyz'),'/');
-        $entries=[['/', '1.0'], ['/films', '0.8'], ['/series', '0.8']];
-        $seen=['/'=>true,'/films'=>true,'/series'=>true,'/mentions-legales'=>true,'/contact'=>true,'/dmca'=>true];
-        try{
-            $api=new Api($env('NOKATV_API_BASE_URL'),$env('NOKATV_API_KEY'),$root.'/storage/cache');
-            $maxPages=max(1,min(10,(int)$env('SITEMAP_MAX_PAGES','2')));
-            foreach(['movies','series'] as $ep){
-                for($p=1;$p<=$maxPages;$p++){
-                    $res=$api->get($ep,['page'=>$p],3600);
-                    foreach($res['items']??[] as $it){
-                        if(!is_array($it)||empty($it['slug']))continue;
-                        $locPath=detailLink($it);
-                        if(!isset($seen[$locPath])){$seen[$locPath]=true;$entries[]=[$locPath,'0.7'];}
-                    }
-                    if(empty($res['pagination']['has_next']))break;
-                }
-            }
-        }catch(Throwable){}
-        foreach(['/mentions-legales','/contact','/dmca'] as $lp){$entries[]=[$lp,'0.3'];}
-        header_remove('X-Robots-Tag');
-        header('Content-Type: application/xml; charset=utf-8');
-        header('Cache-Control: public, max-age=3600');
-        echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
-        foreach($entries as [$u,$prio]){echo '  <url><loc>'.htmlspecialchars($baseUrl.$u,ENT_XML1|ENT_QUOTES,'UTF-8')."</loc><priority>{$prio}</priority></url>\n";}
-        echo "</urlset>\n";
+    if($path==='/sitemap.xml' || preg_match('~^/sitemap-(movie|series|anime|drama)-([1-9][0-9]*)\.xml$~D',$path,$sm)){
+        require $root.'/app/Sitemap.php';
+        serveSitemap($path,$sm??[], $env, $root);
         exit;
     }
     if(!isset($sections[$path]) && !in_array($path,['/','/recherche','/backend/search'],true) && !$isDetail && !$isPlayer){http_response_code(404);$render('error.twig',['title'=>'Page introuvable','message'=>'Cette page n’existe pas.']);exit;}
