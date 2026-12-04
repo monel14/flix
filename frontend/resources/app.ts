@@ -50,19 +50,15 @@ if(saved)createApp({setup(){
  ]))):h('div',{style:'text-align:center;padding:60px 20px;color:var(--text-muted)'},[h('i',{class:'fas fa-bookmark',style:'font-size:3.5rem;margin-bottom:16px;opacity:.3'}),h('h2',{style:'font-size:1.2rem;font-weight:700;color:#fff;margin-bottom:8px'},'Votre liste est vide'),h('p',{style:'font-size:.92rem;max-width:440px;margin:0 auto 24px;line-height:1.6'},"Ajoutez des films, séries, K-Dramas ou animés à votre liste en cliquant sur le bouton « + Ma Liste » sur la fiche d’un titre."),h('a',{href:'/',class:'btn-cta btn-cta--primary'},[h('i',{class:'fas fa-compass'}),' Découvrir des titres'])])];};
 }}).mount(saved);
 interface Server {name:string;url:string;type:string;version:string}
-const antiPopupKey='nokatv.frontend.antipopup';
-const readAntiPopup=():boolean=>{try{return localStorage.getItem(antiPopupKey)!=='0';}catch{return true;}};
 const player=document.querySelector<HTMLElement>('#video-player');
 if(player)createApp({setup(){
- const direct=(s:Server)=>/\.(m3u8|mp4|webm)(?:[?#]|$)/i.test(s.url)||['hls','m3u8','mp4','video','direct'].includes((s.type||'').toLowerCase());
  let servers:Server[]=[];try{servers=JSON.parse(player.dataset.config||'[]').filter((s:Server)=>{try{const u=new URL(s.url);return ['http:','https:'].includes(u.protocol)&&u.origin!==location.origin;}catch{return false;}});}catch{}
- servers.sort((a,b)=>Number(direct(b))-Number(direct(a)));
- const selected=ref(0),started=ref(false),error=ref(''),antiPopup=ref(readAntiPopup()),video=ref<HTMLVideoElement>();let engine:any,run=0;
+ const selected=ref(0),started=ref(false),error=ref(''),video=ref<HTMLVideoElement>();let engine:any,run=0;
  const dispose=()=>{run++;engine?.destroy();engine=null;if(video.value){video.value.pause();video.value.removeAttribute('src');video.value.load();}};
- const toggleAntiPopup=()=>{antiPopup.value=!antiPopup.value;try{localStorage.setItem(antiPopupKey,antiPopup.value?'1':'0');}catch{}};
+ const direct=(s:Server)=>/\.(m3u8|mp4|webm)(?:[?#]|$)/i.test(s.url)||['hls','m3u8','mp4','video','direct'].includes(s.type.toLowerCase());
  const launch=async()=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();const s=servers[selected.value];if(!s||!direct(s)||!video.value)return;
   const v=video.value;
-  if(/m3u8/i.test(s.url)||['hls','m3u8'].includes((s.type||'').toLowerCase())){
+  if(/m3u8/i.test(s.url)||['hls','m3u8'].includes(s.type.toLowerCase())){
    if(v.canPlayType('application/vnd.apple.mpegurl'))v.src=s.url;
    else try{const {default:Hls}=await import('hls.js');if(generation!==run)return;if(!Hls.isSupported())throw new Error();engine=new Hls();engine.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)error.value='Flux indisponible ou incompatible. Essaie un autre serveur.';});engine.loadSource(s.url);engine.attachMedia(v);}catch{error.value='Ce navigateur ne peut pas lire ce flux. Essaie un autre serveur.';}
   }else v.src=s.url;
@@ -71,16 +67,12 @@ if(player)createApp({setup(){
  onBeforeUnmount(dispose);
  return()=>{
   const s=servers[selected.value];if(!s)return h('p',{class:'source-warning'},'Aucun lecteur compatible disponible.');
-  const isDirect=direct(s);
-  return[h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},[
-   ...servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')+(direct(server)?' · Direct':''))),
-   !isDirect?h('button',{type:'button',class:['antipopup-toggle',antiPopup.value?'active':''],onClick:toggleAntiPopup,'aria-pressed':antiPopup.value,title:"Bloque les pop-ups et redirections de l'iframe. Désactivez en un clic si le lecteur refuse de charger."},[h('i',{class:antiPopup.value?'fas fa-shield-halved':'fas fa-shield'}),antiPopup.value?'Anti-pop-up : Activé':'Anti-pop-up : Désactivé']):null
-  ]),
-  h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+(s.version?' · '+s.version:'')+(isDirect?' · Flux direct':''))]):isDirect?h('video',{ref:video,controls:true,preload:'none',playsinline:true,onError:()=>error.value='Impossible de charger ce média. Essaie un autre serveur.'}):h('iframe',{key:s.url+'|'+(antiPopup.value?'sb':'raw'),src:s.url,title:'Lecteur '+s.name,sandbox:antiPopup.value?'allow-scripts allow-same-origin allow-presentation':undefined,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
-  !isDirect&&started.value&&antiPopup.value?h('p',{class:'antipopup-hint'},'Mode Anti-pop-up actif (sandbox). Si le lecteur reste bloqué ou ne charge pas, cliquez sur « Anti-pop-up : Activé » ci-dessus pour le désactiver.'):null,
-  error.value?h('p',{class:'source-warning',role:'status'},error.value):null,
-  s.url.startsWith('http:')&&location.protocol==='https:'?h('p',{class:'source-warning'},'Ce serveur HTTP peut être bloqué sur une page HTTPS. Choisis un autre serveur.'):null,
-  h('p',{class:'external-reader'},[h('a',{href:s.url,target:'_blank',rel:'noopener noreferrer'},'Ouvrir ce lecteur dans un nouvel onglet ↗')])];
+  return[h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')))),
+h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?h('video',{ref:video,controls:true,preload:'none',playsinline:true,onError:()=>error.value='Impossible de charger ce média. Essaie un autre serveur.'}):h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
+
+   error.value?h('p',{class:'source-warning',role:'status'},error.value):null,
+   s.url.startsWith('http:')&&location.protocol==='https:'?h('p',{class:'source-warning'},'Ce serveur HTTP peut être bloqué sur une page HTTPS. Choisis un autre serveur.'):null,
+   h('p',{class:'external-reader'},[h('a',{href:s.url,target:'_blank',rel:'noopener noreferrer'},'Ouvrir ce lecteur dans un nouvel onglet ↗')])];
  };
 }}).mount(player);
 document.querySelectorAll<HTMLImageElement>('.stream-card img,.detail-poster-img,.hero-art').forEach(img=>{const fallback=()=>{img.src='/static/poster-placeholder.svg';img.alt='Affiche indisponible';};img.addEventListener('error',fallback,{once:true});if(img.complete&&!img.naturalWidth)fallback();});

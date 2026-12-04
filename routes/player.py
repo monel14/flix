@@ -7,7 +7,6 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from cache import DETAIL_TTL, PLAYER_TTL, cache
 from services.blocklist import is_blocked
-from services.player_policy import prioritize_servers
 from services.seo import page_seo
 from routes.detail import load_detail
 from scraper.coflix_client import CoflixFetchError, CoflixNotFoundError, coflix_get_json
@@ -79,6 +78,7 @@ async def player(request: Request, slug: str, episode_id: str) -> HTMLResponse:
             status_code=404,
             detail="Aucun serveur disponible pour ce contenu. Il a peut-être été retiré du site source.",
         )
+    servers = prioritize_servers(servers)
 
     # Épisodes de la série pour la navigation
     episodes = film.get("episodes", [])
@@ -126,7 +126,7 @@ async def api_servers(episode_id: str) -> JSONResponse:
             PLAYER_TTL,
             lambda: _load_servers(episode_id),
         )
-        return JSONResponse({"servers": servers})
+        return JSONResponse({"servers": prioritize_servers(servers)})
     except CoflixFetchError as exc:
         logger.warning("API servers erreur %s : %s", episode_id, exc)
         return JSONResponse({"servers": [], "error": str(exc)}, status_code=502)
