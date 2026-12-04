@@ -1,0 +1,81 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="{{ indexable ? 'index,follow' : 'noindex,nofollow' }}">{% if indexable %}<link rel="canonical" href="https://nokatv.xyz{{ path }}">{% endif %}<meta name="theme-color" content="#487c91"><title>{{ title }} — NokaTV</title><link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/icons/icons.css"><link rel="stylesheet" href="/static/style.css?v={{ asset_version }}"><link rel="stylesheet" href="/static/frontend.css?v={{ asset_version }}">{% block head %}{% endblock %}    <!-- Google Analytics -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-F96G5JC4K3"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', 'G-F96G5JC4K3');
+    </script>
+</head><body><!-- Header / Navigation Bar -->
+<header class="site-header" id="site-header">
+    <div class="header-inner">
+        <!-- Logo NokaTV -->
+        <a class="brand" href="/">
+            <div class="brand-icon"><i class="fas fa-play"></i></div>
+            <span>Noka<b>TV</b></span>
+        </a>
+
+        <!-- Desktop Navigation -->
+        <nav class="main-nav">
+            <a href="/" class="nav-link {% if path == '/' %}active{% endif %}">
+                Accueil
+            </a>
+            <a href="/films" class="nav-link {% if (path starts with '/films') %}active{% endif %}">
+                Films
+            </a>
+            <a href="/series" class="nav-link {% if (path starts with '/series') %}active{% endif %}">
+                Séries
+            </a>
+            <a href="/dramas" class="nav-link {% if (path starts with '/drama') or (path starts with '/dramas') %}active{% endif %}">
+                K-Dramas
+            </a>
+            <a href="/animes" class="nav-link {% if (path starts with '/anime') or (path starts with '/animes') %}active{% endif %}">
+                Animés
+            </a>
+            <a href="/ma-liste" class="nav-link {% if path == '/ma-liste' %}active{% endif %}">
+                <i class="fas fa-bookmark" style="font-size: 0.8rem;"></i> Ma Liste
+            </a>
+        </nav>
+
+        
+        <div id="live-search" class="search-shell" data-query="{{ q|default('') }}"><form class="search-bar" action="/recherche" method="get"><div class="search-input-wrapper"><i class="fas fa-magnifying-glass search-icon"></i><input type="text" name="q" id="search-input" placeholder="Films, séries, animés…" value="{{ q|default('') }}"></div></form></div>
+    </div>
+</header>
+
+<!-- Main Container -->
+<main class="site-main">
+    {% block content %}{% endblock %}
+</main>
+
+<!-- Mobile Bottom Navigation (Native App feel) -->
+<nav class="mobile-bottom-bar" aria-label="Navigation mobile">
+    <a href="/" class="mobile-tab {% if path == '/' %}active{% endif %}">
+        <i class="fas fa-house"></i>
+        <span>Accueil</span>
+    </a>
+    <a href="/films" class="mobile-tab {% if (path starts with '/films') %}active{% endif %}">
+        <i class="fas fa-film"></i>
+        <span>Films</span>
+    </a>
+    <a href="/series" class="mobile-tab {% if (path starts with '/series') %}active{% endif %}">
+        <i class="fas fa-tv"></i>
+        <span>Séries</span>
+    </a>
+    <a href="/animes" class="mobile-tab {% if (path starts with '/anime') or (path starts with '/animes') %}active{% endif %}">
+        <i class="fas fa-dragon"></i>
+        <span>Animés</span>
+    </a>
+    <a href="/ma-liste" class="mobile-tab {% if path == '/ma-liste' %}active{% endif %}">
+        <i class="fas fa-bookmark"></i>
+        <span>Ma Liste</span>
+    </a>
+</nav>
+
+<footer class="site-footer">
+    <p>© 2026 NokaTV — Plateforme de streaming multi-sources (Films, Séries, K-Dramas & Animés).</p>
+    <p class="footer-links">
+        <a href="https://nokatv.xyz/alternative">État des sites & Alternatives</a> · <a href="/mentions-legales">Mentions légales</a> · <a href="/contact">Contact</a> · <a href="/dmca">DMCA</a>
+    </p>
+</footer>
+
+<script type="module" src="/assets/app.js?v={{ asset_version }}"></script><script defer src="/static/hero.js?v={{ asset_version }}"></script>{% block scripts %}{% endblock %}</body></html>

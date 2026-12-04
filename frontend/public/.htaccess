@@ -1,0 +1,12 @@
+Require all granted
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^_nokatv(?:/|$) - [F,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [QSA,L]
+</IfModule>
+<FilesMatch "^\.">
+Require all denied
+</FilesMatch>

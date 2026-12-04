@@ -1,0 +1,13 @@
+
+
+
+{% macro version_badge(version) %}
+    {% set v = (version|default('')) | trim | upper %}
+    {% if v %}
+        {% if 'VF' in v or 'FRENCH' in v %}
+        <span class="card-badge card-badge--vf">{{ v }}</span>
+        {% else %}
+        <span class="card-badge card-badge--vostfr">{{ v }}</span>
+        {% endif %}
+    {% endif %}
+{% endmacro %}

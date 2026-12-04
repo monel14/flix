@@ -1,0 +1,2957 @@
+/* ==========================================================================
+   NOKATV — Direction Artistique Commerciale & Design System Vidéo (P2)
+   ========================================================================== */
+
+/* ── Police locale (auto-hébergée — ex-CDN Google Fonts) ──
+   Sous-ensemble latin officiel @fontsource/plus-jakarta-sans 5.3.0 (woff2,
+   ~12 Ko par graisse). font-display: swap = texte visible immédiatement en
+   police système, puis échange. unicode-range latin : couvre le français
+   (accents Latin-1 + Œ/œ U+0152-0153) ; tout autre script retombe sur la
+   pile système sans télécharger de fichier inutile. */
+
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('fonts/plus-jakarta-sans-400-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('fonts/plus-jakarta-sans-500-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('fonts/plus-jakarta-sans-600-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('fonts/plus-jakarta-sans-700-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-weight: 800;
+    font-display: swap;
+    src: url('fonts/plus-jakarta-sans-800-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+    /* ── Palette Fond & Canvas (Obsidienne & Noir Cinéma) ── */
+    --bg-base:             #08090c;
+    --bg-canvas:           #0c0e14;
+    --bg-surface:          #131620;
+    --bg-surface-elevated: #1a1e2b;
+    
+    /* ── Accents & Actions ── */
+    --brand:               #487c91;
+    --brand-hover:         #5691a8;
+    --brand-dim:           rgba(72, 124, 145, 0.12);
+    
+    --btn-primary-bg:      #ffffff;
+    --btn-primary-text:    #08090c;
+    --btn-primary-hover:   #e2e8f0;
+    
+    --btn-secondary-bg:    rgba(255, 255, 255, 0.10);
+    --btn-secondary-text:  #ffffff;
+    --btn-secondary-hover: rgba(255, 255, 255, 0.18);
+    
+    /* ── Typographie & Niveaux de Contraste ── */
+    --text-pure:           #ffffff;
+    --text-body:           #cbd5e1;
+    --text-muted:          #94a3b8;
+    --text-dim:            #64748b;
+    
+    /* ── Séparateurs & Lignes Subtiles ── */
+    --border-subtle:       rgba(255, 255, 255, 0.07);
+    --border-focus:        rgba(255, 255, 255, 0.22);
+    
+    /* ── Géométrie Stricte (Rayons Maîtrisés, Non-Pill) ── */
+    --radius-badge:        3px;
+    --radius-sm:           4px;
+    --radius-input:        6px;
+    --radius-btn:          6px;
+    --radius-card:         6px;
+    --radius-modal:        10px;
+    --radius-pill:         9999px;
+    
+    /* ── Ombres Discrètes ── */
+    --shadow-poster:       0 6px 18px rgba(0, 0, 0, 0.6);
+    --shadow-modal:        0 16px 48px rgba(0, 0, 0, 0.85);
+
+    /* ── Halo de marque (page d'erreur, accents exceptionnels) ── */
+    --brand-glow:          rgba(72, 124, 145, 0.35);
+
+    /* ── Rythme des sections (hiérarchie éditoriale par l'espacement) ── */
+    --space-section:           34px;
+    --space-section-important: 48px;
+    --space-section-compact:   26px;
+
+    /* ── Largeur de référence des cartes poster en rail horizontal ── */
+    --card-w-rail:         155px;
+
+    /* ── Largeur des vignettes 16/9 du rail « Reprendre la lecture » ── */
+    --card-w-history:      220px;
+
+    /* ── Transitions ── */
+    --ease-out:            cubic-bezier(0.16, 1, 0.3, 1);
+    --transition-fast:     all 0.15s var(--ease-out);
+    --transition:          all 0.25s var(--ease-out);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    scroll-behavior: smooth;
+    font-size: 15px;
+}
+
+body {
+    background-color: var(--bg-base);
+    color: var(--text-pure);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+    transition: var(--transition-fast);
+}
+
+img {
+    display: block;
+    max-width: 100%;
+}
+
+/* ==========================================================================
+   HEADER / NAVBAR (Épuré & Transparent sur Défilement)
+   ========================================================================== */
+.site-header {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    background: rgba(8, 9, 12, 0.88);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border-subtle);
+    transition: var(--transition);
+}
+
+.header-inner {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 0 32px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 28px;
+}
+
+/* Brand Logo */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+.brand-icon {
+    width: 26px;
+    height: 26px;
+    background: var(--brand);
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.8rem;
+}
+.brand span { color: var(--text-pure); }
+.brand b { color: var(--brand); }
+
+/* Navigation Principale */
+.main-nav {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+.nav-link {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--radius-btn);
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    transition: var(--transition-fast);
+}
+.nav-link:hover {
+    color: var(--text-pure);
+}
+.nav-link.active {
+    color: var(--text-pure);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* Barre de Recherche Épurée */
+.search-bar {
+    position: relative;
+    width: 100%;
+    max-width: 300px;
+}
+.search-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.search-icon {
+    position: absolute;
+    left: 12px;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    pointer-events: none;
+}
+.search-bar input {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-input);
+    padding: 7px 12px 7px 34px;
+    color: var(--text-pure);
+    font-family: inherit;
+    font-size: 0.85rem;
+    outline: none;
+    transition: var(--transition-fast);
+}
+.search-bar input:focus {
+    background: var(--bg-surface);
+    border-color: var(--border-focus);
+}
+
+/* Dropdown Autocomplete */
+.search-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-focus);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-modal);
+    z-index: 500;
+    overflow: hidden;
+    max-height: 380px;
+    overflow-y: auto;
+}
+.dd-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    transition: var(--transition-fast);
+}
+.dd-item:last-child { border-bottom: none; }
+.dd-item:hover { background: rgba(255, 255, 255, 0.06); }
+.dd-poster {
+    width: 34px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    flex-shrink: 0;
+}
+.dd-info { flex: 1; min-width: 0; }
+.dd-title {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-pure);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dd-badge {
+    display: inline-block;
+    font-size: 0.70rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-top: 1px;
+}
+/* État transitoire du dropdown (recherche en cours / aucun résultat) */
+.dd-status {
+    padding: 12px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-align: center;
+}
+
+/* Mobile Bottom Navigation Bar — 5 onglets à largeur égale */
+.mobile-bottom-bar {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
+    background: rgba(10, 12, 16, 0.95);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border-subtle);
+    z-index: 999;
+    grid-template-columns: repeat(5, 1fr);
+    /* Safe area (iPhone à encoche) : la barre s'étend dans l'inset inférieur
+       sans allonger les 5 cellules — content-box local (la page est en
+       border-box global) pour que le padding s'AJOUTE aux 56px. */
+    box-sizing: content-box;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 44px; /* zone tactile confortable (cellule étirée sur les 56px) */
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 4px 2px;
+    border-radius: var(--radius-sm);
+}
+.mobile-tab i { font-size: 1rem; }
+.mobile-tab.active {
+    color: var(--brand);
+    background: transparent;
+}
+
+/* ==========================================================================
+   MAIN WRAPPER
+   ========================================================================== */
+.site-main {
+    flex: 1;
+    max-width: 1600px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 32px 64px;
+    /* Le décor absolu .detail-backdrop-full (full-bleed -padding, flou via
+       scale(1.06)) déborde volontairement de son contexte : on le rogne
+       ici au niveau du conteneur, SANS changer son scale ni son étendue,
+       pour éviter ~12px de débord horizontal des fiches en mobile.
+       Fallback `hidden` puis `clip` (clip ne crée pas de contexte de
+       défilement, contrairement à hidden). */
+    overflow-x: hidden;
+    overflow-x: clip;
+}
+
+/* ==========================================================================
+   HERO SHOWCASE — Cinématique Sobre
+   ========================================================================== */
+.hero-slider-section {
+    position: relative;
+    width: 100%;
+    min-height: 450px;
+    max-height: 560px;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    margin-top: 8px;
+    margin-bottom: 48px;
+    background: #000;
+    touch-action: pan-y;
+}
+
+.hero-slides-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 450px;
+    touch-action: pan-y;
+}
+
+.hero-slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    padding: 48px 52px;
+    /* Le slide actif redevient "relative" : sans ce min-height
+       il ne remplirait pas le wrapper (450px) et laisserait une bande noire
+       sous le contenu quand celui-ci est court. */
+    min-height: inherit;
+}
+
+.hero-slide.active {
+    position: relative;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.hero-slide-backdrop {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    z-index: 1;
+    overflow: hidden;
+}
+
+/* Les sources ne fournissent que des affiches portrait (2:3) pour le hero :
+   l'affiche de fond est floutée et animée en zoom cinématique (Ken Burns),
+   tandis que l'affiche nette est affichée en carte (voir .hero-slide-poster).
+   Le flou est isolé sur ::before pour préserver la netteté du contenu. */
+.hero-slide-backdrop::before {
+    content: '';
+    position: absolute;
+    inset: -12%;
+    background: inherit;
+    background-size: cover;
+    background-position: center;
+    filter: blur(24px) brightness(0.68);
+    transform: scale(1);
+    transform-origin: center center;
+}
+
+/* Effet cinématique Ken Burns lent et immersif pendant l'affichage du slide */
+.hero-slide.active .hero-slide-backdrop::before {
+    animation: heroKenBurns 8s ease-out forwards;
+    will-change: transform;
+}
+
+@keyframes heroKenBurns {
+    0% {
+        transform: scale(1);
+    }
+    100% {
+        transform: scale(1.08);
+    }
+}
+
+/* Gradient subtil uniquement en bas — pas de gradient latéral */
+.hero-slide-backdrop::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to top,
+        rgba(8, 9, 12, 1) 0%,
+        rgba(8, 9, 12, 0.65) 25%,
+        rgba(8, 9, 12, 0.2) 50%,
+        transparent 100%
+    );
+}
+
+.hero-slide-content {
+    position: relative;
+    z-index: 2;
+    max-width: 540px;
+}
+
+.hero-slide.active .hero-slide-content {
+    animation: heroContentEntrance 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes heroContentEntrance {
+    0% {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Affiche nette du slide : reconnaissance visuelle immédiate */
+.hero-slide-poster {
+    position: absolute;
+    right: 52px;
+    bottom: 48px;
+    width: 200px;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+    z-index: 2;
+}
+
+.hero-slide.active .hero-slide-poster {
+    animation: heroPosterEntrance 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes heroPosterEntrance {
+    0% {
+        opacity: 0;
+        transform: translateY(16px) scale(0.96);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.hero-slide-poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.hero-slide-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.hero-meta-text {
+    font-size: 0.80rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.3px;
+}
+
+.hero-meta-divider {
+    color: var(--text-dim);
+    font-size: 0.70rem;
+}
+
+.hero-slide-title {
+    /* Échelle éditoriale n°1 du produit : doit dominer le titre de fiche (2.3rem).
+       Fluide entre tablette et grand écran, bornée pour rester maîtrisée. */
+    font-size: clamp(2rem, 3vw, 2.75rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    margin-bottom: 12px;
+    color: var(--text-pure);
+}
+
+.hero-slide-synopsis {
+    font-size: 0.88rem;
+    font-weight: 400;
+    color: var(--text-body);
+    line-height: 1.55;
+    margin-bottom: 20px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Lisibilité garantie quelle que soit la luminosité de l'artwork : ombre
+   courte quasi invisible sur image sombre, décisive sur image claire. */
+.hero-slide-meta,
+.hero-slide-title,
+.hero-slide-synopsis {
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
+.hero-slide-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap; /* évite le débordement des 2 CTA sur petit écran */
+}
+
+/* Boutons CTA */
+.btn-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 24px;
+    border-radius: var(--radius-btn);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: var(--transition-fast);
+    text-decoration: none;
+}
+.btn-cta--primary {
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+}
+.btn-cta--primary:hover {
+    background: var(--btn-primary-hover);
+}
+.btn-cta--secondary {
+    background: var(--btn-secondary-bg);
+    color: var(--btn-secondary-text);
+    border: 1px solid var(--border-subtle);
+}
+.btn-cta--secondary:hover {
+    background: var(--btn-secondary-hover);
+}
+.btn-cta--brand {
+    background: var(--brand);
+    color: #fff;
+}
+.btn-cta--brand:hover {
+    background: var(--brand-hover);
+}
+.btn-cta--big {
+    font-size: 0.90rem;
+    padding: 12px 28px;
+}
+
+/* Navigation du Hero */
+.hero-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    background: rgba(8, 9, 12, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.75);
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: opacity 0.2s ease, background 0.15s ease;
+    opacity: 0;
+}
+.hero-slider-section:hover .hero-nav {
+    opacity: 1;
+}
+.hero-nav:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+.hero-nav--prev { left: 18px; }
+.hero-nav--next { right: 18px; }
+
+/* Dots de navigation — avec barre de progression temporelle cinématique */
+.hero-dots {
+    position: absolute;
+    bottom: 20px;
+    right: 28px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.hero-dot {
+    position: relative; /* ancre la zone tactile étendue ci-dessous */
+    width: 8px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.28);
+    border: none;
+    cursor: pointer;
+    overflow: hidden;
+    transition: width 0.35s cubic-bezier(0.2, 0, 0, 1), background-color 0.25s ease;
+    padding: 0;
+    display: flex;
+    align-items: center;
+}
+.hero-dot:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.55);
+}
+/* Zone tactile confortable (~26×24px) */
+.hero-dot::after {
+    content: '';
+    position: absolute;
+    inset: -9px -8px;
+}
+.hero-dot.active {
+    width: 32px;
+    background: rgba(255, 255, 255, 0.22);
+}
+.hero-dot-fill {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: #ffffff;
+    border-radius: inherit;
+}
+.hero-dot.active .hero-dot-fill {
+    animation: heroDotProgress 7s linear forwards;
+}
+.hero-slider-section.is-paused .hero-dot.active .hero-dot-fill {
+    animation-play-state: paused;
+}
+@keyframes heroDotProgress {
+    0% { width: 0%; }
+    100% { width: 100%; }
+}
+
+/* ==========================================================================
+   SECTIONS & RYTHME DES RAILS
+   ========================================================================== */
+
+/* Espacement des sections — Hiérarchie par le rythme.
+   3 niveaux volontairement contrastés : une section "importante" doit
+   respirer ~40% de plus qu'une section de catalogue standard. */
+.content-section {
+    margin-bottom: var(--space-section);
+}
+
+.content-section--important {
+    margin-bottom: var(--space-section-important);
+}
+
+.content-section--compact {
+    margin-bottom: var(--space-section-compact);
+}
+
+/* Header de section */
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap; /* petits écrans : le 2e élément (onglets…) passe en dessous proprement */
+    row-gap: 8px;
+    column-gap: 12px;
+    margin-bottom: 12px;
+}
+
+/* Passerelle de catalogue (ex. K-Dramas dans l'expérience Séries — nav
+   mobile variante B) : pill discrète aux tokens du design system, réutilise
+   la hiérarchie « surface élevée + bord subtil » déjà en place. */
+.list-alias-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0 14px;
+    padding: 8px 14px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    text-decoration: none;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+.list-alias-link:hover {
+    color: var(--text-pure);
+    border-color: var(--brand-glow);
+}
+.list-alias-link-chevron {
+    font-size: 0.6rem;
+}
+
+.section-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: -0.01em;
+    color: var(--text-pure);
+}
+
+.section-title--large {
+    font-size: 1.2rem;
+    font-weight: 800;
+}
+
+/* Titre de page (Catalogue, Recherche, Ma Liste) : un palier au-dessus
+   des titres de rails, sans devenir un composant spectaculaire. */
+.section-title--page {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+}
+
+.see-all-link {
+    font-size: 0.80rem;
+    font-weight: 600;
+    /* dim @ 70% d'opacité était à peine perceptible ; muted plein reste
+       secondaire tout en étant réellement découvrable. */
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: var(--transition-fast);
+}
+.see-all-link:hover {
+    color: var(--text-pure);
+}
+
+/* Top Tabs Selector */
+.top-tabs-bar {
+    display: inline-flex;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    padding: 2px;
+    border-radius: var(--radius-btn);
+    gap: 2px;
+}
+.top-tab-btn {
+    padding: 4px 12px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    border-radius: var(--radius-sm);
+    transition: var(--transition-fast);
+}
+.top-tab-btn:hover { color: var(--text-pure); }
+.top-tab-btn.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-pure);
+}
+
+/* ==========================================================================
+   SECTION "REPRENDRE LA LECTURE" (Continue Watching)
+   ========================================================================== */
+.continue-watching-section {
+    display: none;
+    /* margin-bottom hérité de .content-section ou .content-section--important */
+}
+
+.history-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: var(--card-w-history);
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: var(--transition-fast);
+}
+.history-card:hover {
+    transform: translateY(-3px);
+}
+.history-thumb-wrap {
+    position: relative;
+    aspect-ratio: 16/9;
+    background: #000;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--shadow-poster);
+}
+.history-thumb-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+/* Gradient discret en bas de la vignette, révélé uniquement au survol/focus :
+   il sert la lisibilité du bouton de lecture (même langage que les cartes
+   poster) — le titre et l'épisode restent SOUS l'image, le visuel dominant. */
+.history-thumb-wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(to top, rgba(8, 9, 12, 0.5), transparent 55%);
+    opacity: 0;
+    transition: opacity 0.2s var(--ease-out);
+    pointer-events: none;
+}
+.history-thumb-wrap .card-play-overlay { z-index: 2; }
+/* Bouton « retirer de l'historique » : même langage que l'overlay play —
+   discret par défaut, révélé au survol/focus de la carte (desktop) ;
+   toujours visible sur écran tactile, où le survol n'existe pas.
+   Le rouge n'apparaît que sur l'action elle-même (signal d'interaction). */
+.history-remove-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 3;
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 9, 12, 0.6);
+    color: #fff;
+    font-size: 0.62rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: var(--transition-fast);
+}
+.history-card:hover .history-remove-btn,
+.history-card:focus-within .history-remove-btn,
+.history-remove-btn:focus-visible {
+    opacity: 1;
+}
+.history-remove-btn:hover {
+    background: var(--brand);
+}
+.history-remove-btn:focus-visible {
+    outline: 2px solid var(--text-pure);
+    outline-offset: 2px;
+}
+@media (hover: none) {
+    .history-remove-btn { opacity: 1; }
+}
+/* Sortie douce à la suppression (le DOM suit après 150ms). */
+.history-card.is-removing {
+    opacity: 0;
+    transform: scale(0.96);
+}
+.history-card:hover .history-thumb-wrap::after,
+.history-card:focus-visible .history-thumb-wrap::after,
+.history-card:hover .card-play-overlay,
+.history-card:focus-visible .card-play-overlay {
+    opacity: 1;
+}
+.history-card:hover .card-play-btn,
+.history-card:focus-visible .card-play-btn {
+    transform: scale(1);
+}
+/* NB : pas de barre de progression sur ces cartes — la lecture se fait via
+   lecteurs intégrés tiers, la position réelle n'est pas mesurable. Afficher
+   une progression fictive serait une information mensongère (retiré en P3). */
+.history-info {
+    padding: 6px 2px 2px;
+}
+.history-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-pure);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+}
+.history-sub {
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-top: 1px;
+    transition: color 0.15s var(--ease-out);
+}
+/* Le rouge devient un signal d'interaction, pas un décor répété :
+   le libellé d'épisode ne s'embrase qu'au survol/focus de sa carte. */
+.history-card:hover .history-sub,
+.history-card:focus-visible .history-sub {
+    color: var(--brand);
+}
+
+/* ==========================================================================
+   CARTES D'AFFICHES (Chantier 1 — Zéro Boîte, Artwork Pur)
+   ========================================================================== */
+.cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 16px;
+}
+/* Anti-débordement mobile : les tracks `auto` d'un grid prennent le
+   min-content de leurs items ; or .card-title est en white-space:nowrap,
+   donc un titre long élargissait les pistes au-delà du viewport
+   (ex. /recherche : +692px de débord). min-width:0 rend les tracks
+   fluides sans toucher aux minmax (150px/115px) déclarés par breakpoint. */
+.cards-grid > * {
+    min-width: 0;
+}
+
+.cards-rail {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    /* Marge interne de survol : évite le rognage du lift translateY(-6px/-4px)
+       en haut du rail. Compensée par le margin-top négatif -> aucun changement
+       d'espacement visuel entre les sections. */
+    padding-top: 8px;
+    margin-top: -8px;
+    padding-bottom: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+}
+.cards-rail::-webkit-scrollbar { height: 3px; }
+.cards-rail::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: var(--radius-pill); }
+
+/* Navigation discrète des rails — desktop uniquement (≥1024px).
+   Même langage visuel que les flèches du Hero ; les chevrons n'apparaissent
+   qu'au survol du rail (ou au focus clavier) et seulement quand le
+   déplacement correspondant est possible. Le défilement tactile/mobile
+   naturel est conservé : aucun chevron sous 1024px. */
+.rail-shell {
+    position: relative;
+}
+.rail-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 20;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 9, 12, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.85rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s ease, background 0.15s ease, color 0.15s ease;
+}
+.rail-nav:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+.rail-shell:hover .rail-nav:not([hidden]),
+.rail-shell:focus-within .rail-nav:not([hidden]) {
+    opacity: 1;
+}
+.rail-nav--prev { left: 6px; }
+.rail-nav--next { right: 6px; }
+.rail-nav[hidden] { display: none; }
+@media (max-width: 1023px) {
+    .rail-nav { display: none; }
+}
+
+/* Carte Artwork Pur (Pas de boîte opaque, pas de bordure) */
+.stream-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: transparent;
+    border: none;
+    overflow: visible;
+    transition: transform 0.2s var(--ease-out);
+    flex-shrink: 0;
+    text-decoration: none;
+}
+.stream-card:hover {
+    transform: translateY(-6px);
+}
+
+/* Largeur uniforme des cartes poster en rail (token --card-w-rail).
+   Centralisée ici pour rester responsive — jamais en style inline. */
+.cards-rail > .stream-card {
+    width: var(--card-w-rail);
+}
+
+.card-poster-wrap {
+    position: relative;
+    aspect-ratio: 2/3;
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--shadow-poster);
+}
+.card-poster-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s var(--ease-out);
+}
+.stream-card:hover .card-poster-wrap img {
+    transform: scale(1.05);
+}
+
+/* Play Overlay Subtil */
+.card-play-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 9, 12, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: var(--transition-fast);
+}
+.card-play-btn {
+    width: 36px;
+    height: 36px;
+    background: #fff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #08090c;
+    font-size: 0.9rem;
+    transform: scale(0.85);
+    transition: var(--transition-fast);
+}
+.stream-card:hover .card-play-overlay { opacity: 1; }
+.stream-card:hover .card-play-btn { transform: scale(1); }
+
+/* Badges — Informationnels, visuellement secondaires */
+.card-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    font-size: 0.60rem;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: var(--radius-badge);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    z-index: 4;
+}
+.card-badge--vf {
+    background: rgba(180, 20, 25, 0.9);
+    color: rgba(255, 255, 255, 0.9);
+}
+.card-badge--vostfr {
+    background: rgba(20, 22, 28, 0.85);
+    color: rgba(200, 205, 215, 0.9);
+}
+/* Variante en flux (hors positionnement absolu de poster) — pages détail */
+.card-badge--static {
+    position: static;
+}
+
+/* Métadonnées Typographiques Sous le Poster (Chantier 1 & 9) */
+.card-details {
+    padding: 6px 2px 2px;
+}
+.card-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-pure);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+}
+.card-meta-line {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* ==========================================================================
+   TOP 10 RANKED CARDS (Chantier 8)
+   ========================================================================== */
+.top-rail-card {
+    display: flex;
+    align-items: flex-end;
+    flex-shrink: 0;
+    width: 190px;
+    text-decoration: none;
+    position: relative;
+    transition: var(--transition-fast);
+}
+.top-rail-card:hover { transform: translateY(-4px); }
+
+.top-rank-number {
+    font-size: 5rem;
+    font-weight: 800;
+    line-height: 0.75;
+    color: var(--bg-base);
+    /* 0.22 était quasi invisible sur fond sombre ; 0.4 garde l'effet
+       "numéro creux" tout en rendant le rang réellement lisible. */
+    -webkit-text-stroke: 2px rgba(255, 255, 255, 0.4);
+    margin-right: -18px;
+    z-index: 2;
+    pointer-events: none;
+    user-select: none;
+    transition: var(--transition-fast);
+}
+.top-rail-card:hover .top-rank-number {
+    -webkit-text-stroke: 2px var(--brand);
+}
+
+.top-card-inner {
+    width: 125px;
+    z-index: 3;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--shadow-poster);
+    transition: var(--transition-fast);
+}
+
+/* ==========================================================================
+   TOOLBAR COMPACTE CATALOGUES (Chantier 4)
+   ========================================================================== */
+.catalog-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-btn);
+    padding: 8px 12px;
+    margin-bottom: 24px;
+}
+
+.toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.toolbar-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+/* Sélecteur de Version Segmenté */
+.version-segment-control {
+    display: inline-flex;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-input);
+    padding: 2px;
+    gap: 2px;
+}
+.version-segment-btn {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    border-radius: var(--radius-sm);
+    transition: var(--transition-fast);
+}
+.version-segment-btn:hover { color: var(--text-pure); }
+.version-segment-btn.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-pure);
+}
+
+/* Dropdown Sélecteur de Genre Compact */
+.genre-dropdown-select {
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-pure);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: var(--radius-input);
+    outline: none;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.genre-dropdown-select:focus {
+    border-color: var(--border-focus);
+}
+.genre-dropdown-select option {
+    background: var(--bg-surface-elevated);
+    color: #fff;
+}
+
+/* Sort Switcher Pills */
+.sort-segment-control {
+    display: inline-flex;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-input);
+    padding: 2px;
+    gap: 2px;
+}
+.sort-segment-btn {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    border-radius: var(--radius-sm);
+    transition: var(--transition-fast);
+}
+.sort-segment-btn:hover { color: var(--text-pure); }
+.sort-segment-btn.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text-pure);
+}
+
+/* Barre de filtres à puces (page Ma Liste) — même langage que les
+   sélecteurs segmentés : géométrie maîtrisée, actif = rouge de marque. */
+.genres-scroll-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    margin-bottom: 20px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+}
+.genres-scroll-bar::-webkit-scrollbar { display: none; }
+.genre-chip {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    padding: 5px 12px;
+    border-radius: var(--radius-btn);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.genre-chip:hover {
+    color: var(--text-pure);
+    border-color: var(--border-focus);
+}
+.genre-chip.active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #fff;
+}
+
+/* ==========================================================================
+   DETAIL PAGE (Chantier 5 — Pleine Page Cinématique)
+   ========================================================================== */
+.detail-cinematic-header {
+    position: relative;
+    width: 100%;
+    margin-top: 4px;
+    margin-bottom: 32px;
+}
+
+.detail-backdrop-full {
+    position: absolute;
+    top: -20px;
+    left: -32px;
+    right: -32px;
+    height: 480px;
+    background-size: cover;
+    background-position: center 20%;
+    /* Ambiance de couleur perceptible sans voler la vedette au contenu :
+       0.2 rendait le backdrop quasi noir (effet perdu), 0.38 le rend lisible. */
+    filter: blur(24px) brightness(0.38);
+    transform: scale(1.06); /* évite les bords transparents créés par le flou */
+    z-index: 1;
+    pointer-events: none;
+}
+.detail-backdrop-full::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, var(--bg-base) 0%, rgba(8, 9, 12, 0.5) 60%, transparent 100%);
+}
+
+.detail-layout-content {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 32px;
+    padding-top: 24px;
+    align-items: flex-start;
+}
+
+.detail-poster-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.detail-poster-img {
+    width: 100%;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-modal);
+}
+
+.detail-meta-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.detail-main-title {
+    /* Fluide : reste imposant sur desktop sans déborder sur mobile (375px) */
+    font-size: clamp(1.7rem, 1.2rem + 2vw, 2.3rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--text-pure);
+}
+
+/* Ligne de métadonnées de fiche — badge + infos textuelles.
+   Les séparateurs « · » sont générés ici (jamais tapés dans le HTML). */
+.detail-chips-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 0;
+}
+
+.detail-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.detail-meta-chip::before {
+    content: "·";
+    margin: 0 10px;
+    color: var(--text-dim);
+}
+
+.detail-genres-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.detail-genre-badge {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    padding: 3px 8px;
+    border-radius: var(--radius-badge);
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-body);
+    transition: var(--transition-fast);
+}
+.detail-genre-badge:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+.detail-genre-more {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    cursor: default;
+}
+.detail-genre-more:hover {
+    background: transparent;
+}
+
+.detail-synopsis-text {
+    font-size: 0.90rem;
+    font-weight: 400;
+    color: var(--text-body);
+    line-height: 1.6;
+    max-width: 680px;
+}
+
+/* Synopsis avec troncature et expansion */
+.synopsis-wrapper {
+    position: relative;
+}
+
+.synopsis-collapsed {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.synopsis-read-more {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+    transition: color 0.15s ease;
+}
+.synopsis-read-more:hover {
+    color: var(--text-pure);
+}
+.synopsis-read-more.hidden {
+    display: none;
+}
+
+/* Épisodes */
+.episodes-section-block {
+    margin-top: 28px;
+    margin-bottom: 36px;
+}
+
+.season-block {
+    margin-bottom: 20px;
+}
+.season-heading {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.episodes-grid-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 8px;
+}
+
+.episode-btn-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-btn);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: var(--transition-fast);
+    color: var(--text-pure);
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+.episode-btn-card i {
+    color: var(--text-dim);
+    font-size: 0.78rem;
+}
+.episode-btn-card:hover {
+    background: var(--brand);
+    border-color: var(--brand);
+}
+.episode-btn-card:hover i { color: #fff; }
+
+/* ── Cartes d'Épisodes Détaillées (Style Netflix / Prime Video — Option B) ── */
+.episodes-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.season-tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+.season-tabs-bar::-webkit-scrollbar {
+    height: 4px;
+}
+.season-tabs-bar::-webkit-scrollbar-thumb {
+    background: var(--border-subtle);
+    border-radius: 4px;
+}
+
+.season-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: var(--radius-btn);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all var(--transition-fast);
+}
+.season-tab-btn:hover {
+    color: var(--text-pure);
+    background: rgba(255, 255, 255, 0.10);
+    border-color: var(--border-focus);
+}
+.season-tab-btn.active {
+    color: #fff;
+    background: var(--brand);
+    border-color: var(--brand);
+    box-shadow: 0 3px 12px rgba(72, 124, 145, 0.35);
+}
+.season-ep-count {
+    opacity: 0.75;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+.season-pane.is-hidden {
+    display: none !important;
+}
+
+/* ── Grille d'Épisodes Détaillées (Style Streaming Cards Grid) ── */
+.episodes-grid-netflix {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+}
+
+.episode-card-grid {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+}
+.episode-card-grid:hover {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-focus);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+.episode-card-grid.is-watched {
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+.episode-grid-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #0a0c10;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.episode-grid-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+}
+.episode-card-grid:hover .episode-grid-thumb-img {
+    transform: scale(1.08);
+}
+.episode-grid-thumb-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.72) 100%);
+    pointer-events: none;
+}
+
+.episode-grid-num-badge {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    background: rgba(0, 0, 0, 0.82);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: var(--radius-badge);
+    letter-spacing: 0.5px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    z-index: 2;
+}
+
+.episode-grid-version-badge {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(4px);
+    color: var(--text-pure);
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: var(--radius-badge);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    z-index: 2;
+}
+
+.episode-grid-play-btn {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.72rem;
+    transition: all var(--transition-fast);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    z-index: 2;
+}
+.episode-grid-play-btn i {
+    margin-left: 2px;
+}
+.episode-card-grid:hover .episode-grid-play-btn {
+    background: var(--brand);
+    border-color: var(--brand);
+    transform: scale(1.12);
+    box-shadow: 0 4px 12px rgba(72, 124, 145, 0.5);
+}
+
+.episode-grid-content {
+    padding: 7px 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+.episode-grid-title {
+    font-size: 0.80rem;
+    font-weight: 600;
+    color: var(--text-pure);
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+}
+.episode-card-grid:hover .episode-grid-title {
+    color: #fff;
+}
+
+.episode-watched-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.70rem;
+    color: #10b981;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+.episode-watched-badge.hidden {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+    .episodes-grid-netflix {
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        gap: 8px;
+    }
+    .episode-grid-content {
+        padding: 5px 7px;
+    }
+    .episode-grid-title {
+        font-size: 0.76rem;
+    }
+    .episode-grid-play-btn {
+        width: 26px;
+        height: 26px;
+        font-size: 0.65rem;
+    }
+}
+
+/* ==========================================================================
+   STREAMING PLAYER THEATER (Chantier 6 — Immersion 94vw)
+   ========================================================================== */
+.player-container-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.player-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 6px 2px;
+}
+
+.player-title-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.player-back-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-btn);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.85rem;
+    transition: var(--transition-fast);
+}
+.player-back-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.player-media-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-pure);
+}
+.player-ep-pill {
+    font-size: 0.80rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-left: 6px;
+}
+
+.player-nav-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.player-ctrl-btn {
+    padding: 6px 14px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-btn);
+    font-size: 0.80rem;
+    font-weight: 600;
+    color: var(--text-pure);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: var(--transition-fast);
+}
+.player-ctrl-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+/* Bouton Suivant : emphase discrète en outline (pas de rouge primaire) */
+.player-ctrl-btn--next {
+    background: transparent;
+    border-color: var(--border-focus);
+}
+.player-ctrl-btn--next:hover {
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+/* Sélecteur de Serveurs Épuré */
+.servers-selector-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 2px 0;
+}
+.server-lbl {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    text-transform: uppercase;
+}
+.server-pill-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    padding: 4px 10px;
+    border-radius: var(--radius-btn);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: var(--transition-fast);
+}
+.server-pill-btn:hover {
+    color: #fff;
+    border-color: var(--border-focus);
+}
+.server-pill-btn.active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #fff;
+}
+
+/* Cadre Vidéo Cinéma (Theater Mode) */
+.theater-frame-box {
+    position: relative;
+    width: min(100%, 960px);
+    margin: 0 auto;
+    padding-bottom: 42%; /* format plus compact que 16:9 */
+    background: #000;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    box-shadow: var(--shadow-modal);
+    border: 1px solid var(--border-subtle);
+}
+.theater-frame-box iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+/* État d'indisponibilité du lecteur (sobre, non bloquant) */
+.player-frame-status {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(8, 9, 12, 0.72);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: center;
+    padding: 16px;
+    pointer-events: none; /* ne bloque jamais l'interaction avec le lecteur */
+    z-index: 1;
+}
+
+/* Raccourcis Clavier — aide discrète repliée par défaut */
+.player-shortcuts-details {
+    font-size: 0.74rem;
+    color: var(--text-dim);
+    padding: 2px 2px;
+}
+.player-shortcuts-details summary {
+    cursor: pointer;
+    font-weight: 600;
+    width: fit-content;
+    transition: var(--transition-fast);
+}
+.player-shortcuts-details summary:hover,
+.player-shortcuts-details[open] summary {
+    color: var(--text-muted);
+}
+.player-shortcuts-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 8px 2px 2px;
+}
+.shortcut-key {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-badge);
+    padding: 1px 4px;
+    color: var(--text-muted);
+    font-family: monospace;
+    font-weight: 700;
+}
+
+/* Playlist Épisodes */
+.player-playlist-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 12px 14px;
+    margin-top: 6px;
+    position: relative;
+}
+.player-playlist-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.playlist-heading {
+    font-size: 0.88rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--text-pure);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.playlist-scroll-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.playlist-arrow-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 0.72rem;
+    transition: all var(--transition-fast);
+}
+.playlist-arrow-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.15);
+    border-color: var(--border-focus);
+}
+
+.playlist-rail {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 4px 2px 8px 2px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+}
+.playlist-rail::-webkit-scrollbar {
+    height: 4px;
+}
+.playlist-rail::-webkit-scrollbar-thumb {
+    background: var(--border-subtle);
+    border-radius: 4px;
+}
+
+.player-ep-card {
+    width: 140px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: #0d1017;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    transition: all var(--transition-fast);
+    position: relative;
+}
+.player-ep-card:hover {
+    border-color: var(--border-focus);
+    transform: translateY(-2px);
+    background: var(--bg-surface-elevated);
+}
+.player-ep-card.active {
+    border-color: var(--brand);
+    box-shadow: 0 0 12px rgba(72, 124, 145, 0.45);
+    background: rgba(72, 124, 145, 0.12);
+}
+
+.player-ep-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #07080c;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.player-ep-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s ease;
+}
+.player-ep-card:hover .player-ep-thumb img {
+    transform: scale(1.08);
+}
+.player-ep-thumb-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.72) 100%);
+    pointer-events: none;
+}
+.player-ep-num-badge {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    background: rgba(0, 0, 0, 0.82);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: var(--radius-badge);
+    letter-spacing: 0.5px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    z-index: 2;
+}
+.player-ep-play-btn {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.7rem;
+    transition: all var(--transition-fast);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    z-index: 2;
+}
+.player-ep-play-btn i {
+    margin-left: 2px;
+}
+.player-ep-card:hover .player-ep-play-btn {
+    background: var(--brand);
+    border-color: var(--brand);
+    transform: scale(1.12);
+}
+.player-ep-active-badge {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: var(--brand);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: var(--radius-badge);
+    letter-spacing: 0.3px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.player-ep-title-bar {
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-pure);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.25;
+}
+.player-ep-card.active .player-ep-title-bar {
+    color: #fff;
+    font-weight: 700;
+}
+
+/* Séparateur de saison dans la playlist */
+.playlist-season-sep {
+    align-self: center;
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: var(--brand);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-badge);
+    text-transform: uppercase;
+    padding: 4px 8px;
+}
+
+/* ==========================================================================
+   BOUTON & MODAL DE PARTAGE VIRAL
+   ========================================================================== */
+.btn-share {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-pure);
+    padding: 6px 12px;
+    border-radius: var(--radius-btn);
+    font-size: 0.80rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.btn-share:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.share-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(8px);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: var(--transition-fast);
+}
+.share-modal-overlay.open {
+    opacity: 1;
+    pointer-events: auto;
+}
+.share-modal-box {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-focus);
+    border-radius: var(--radius-modal);
+    padding: 20px;
+    max-width: 400px;
+    width: 100%;
+    box-shadow: var(--shadow-modal);
+}
+.share-modal-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.share-close-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+.share-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.share-btn-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-btn);
+    padding: 10px 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-body);
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.share-btn-item i { font-size: 1.25rem; }
+.share-btn-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+.share-btn-item.whatsapp i { color: #25d366; }
+.share-btn-item.telegram i { color: #229ed9; }
+.share-btn-item.twitter i { color: #1da1f2; }
+.share-btn-item.copy i { color: var(--brand); }
+
+/* ==========================================================================
+   ÉTATS VIDES (Recherche, Catalogue, Ma Liste)
+   ========================================================================== */
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-dim);
+}
+.empty-state > i {
+    font-size: 3rem;
+    margin-bottom: 14px;
+    opacity: 0.25;
+    display: inline-block;
+}
+.empty-state-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.empty-state-hint {
+    font-size: 0.85rem;
+    margin-top: 6px;
+}
+
+/* ==========================================================================
+   PAGINATION
+   ========================================================================== */
+.pagination-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 36px;
+}
+.pagination-btn {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-pure);
+    padding: 6px 16px;
+    border-radius: var(--radius-btn);
+    font-size: 0.82rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: var(--transition-fast);
+}
+.pagination-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+.pagination-counter {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 0 8px;
+}
+
+/* ==========================================================================
+   FOOTER
+   ========================================================================== */
+.site-footer {
+    text-align: center;
+    padding: 24px 24px;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-base);
+    margin-top: auto;
+}
+
+.site-footer .footer-links {
+    margin-top: 6px;
+}
+
+.site-footer .footer-links a {
+    color: var(--text-dim);
+    text-decoration: none;
+}
+
+.site-footer .footer-links a:hover {
+    color: #fff;
+    text-decoration: underline;
+}
+
+/* ── Pages de confiance (mentions légales, contact) ── */
+.legal-page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 40px 24px 64px;
+    line-height: 1.75;
+    font-size: 0.92rem;
+    color: var(--text-secondary, #cbd5e1);
+}
+
+.legal-page h1 {
+    font-size: 1.7rem;
+    font-weight: 800;
+    color: #fff;
+    margin-bottom: 6px;
+}
+
+.legal-page .legal-meta {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    margin-bottom: 28px;
+}
+
+.legal-page h2 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #fff;
+    margin: 28px 0 8px;
+}
+
+.legal-page a {
+    color: var(--brand-hover);
+    text-decoration: underline;
+}
+
+.legal-page .contact-mail {
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.legal-page .contact-list {
+    margin: 8px 0 0 0;
+    padding-left: 20px;
+}
+
+.legal-page .contact-list li {
+    margin-bottom: 10px;
+}
+
+/* ==========================================================================
+   RESPONSIVE (Mobile & Tablet)
+   ========================================================================== */
+/* Point intermédiaire : petites fenêtres desktop / tablette paysage.
+   Le header compresse la recherche avant de masquer la navigation à 768px. */
+@media (max-width: 1160px) {
+    .header-inner { gap: 16px; padding: 0 24px; }
+    .search-bar { max-width: 220px; }
+    .nav-link { padding: 6px 9px; font-size: 0.86rem; }
+}
+
+@media (max-width: 1024px) {
+    .detail-layout-content {
+        grid-template-columns: 180px 1fr;
+        gap: 24px;
+    }
+    .hero-slide {
+        padding: 40px 40px;
+    }
+    .hero-slide-content {
+        max-width: 460px;
+    }
+    .hero-slide-poster {
+        width: 160px;
+        right: 40px;
+        bottom: 40px;
+    }
+
+    /* Sections — Tablet (l'échelle du titre hero est fluide via clamp) */
+    .content-section {
+        margin-bottom: 30px;
+    }
+    .content-section--important {
+        margin-bottom: 40px;
+    }
+}
+
+/* Chrome « mobile » basculé sous 768px : à 768px pile la navigation doit
+   être celle du desktop (barre mobile masquée, main-nav visible) —
+   avant, max-width:768 incluait 768 et les deux chromes pouvaient
+   coexister au breakpoint pivot. */
+@media (max-width: 767px) {
+    :root {
+        /* Cartes de rail plus étroites : ~3 visibles + amorce de la suivante
+           (signal de scroll horizontal), défilement moins long. */
+        --card-w-rail: 118px;
+    }
+    .site-header { padding: 0 16px; }
+    .header-inner { padding: 0; gap: 14px; } /* le header mobile = logo + recherche : gap réduit pour 320px */
+    .main-nav { display: none; }
+    .mobile-bottom-bar { display: grid; }
+    .site-main { padding: 0 16px 80px; }
+
+    /* Dropdown de recherche sur mobile : affichage intégral du titre */
+    .dd-item {
+        align-items: flex-start;
+    }
+    .dd-title {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: unset;
+        line-height: 1.3;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+    }
+
+    .hero-slider-section {
+        min-height: 320px;
+        max-height: 420px;
+        margin-bottom: 32px;
+        border-radius: 0;
+    }
+    .hero-slides-wrapper {
+        min-height: 320px;
+    }
+    .hero-slide {
+        padding: 28px 20px;
+        align-items: flex-end;
+    }
+    .hero-slide-content {
+        max-width: 100%;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    /* Sur mobile la carte redevient visible, mais dans le flux flex :
+       en haut à droite, sans jamais recouvrir le titre ni les boutons. */
+    .hero-slide-poster {
+        display: block;
+        position: static;
+        align-self: flex-start;
+        flex: 0 0 auto;
+        width: 96px;
+        margin-left: 14px;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+    .hero-slide-title {
+        font-size: 1.55rem;
+        margin-bottom: 10px;
+        letter-spacing: -0.02em;
+    }
+    .hero-slide-synopsis {
+        font-size: 0.82rem;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        margin-bottom: 16px;
+        line-height: 1.5;
+    }
+    .hero-slide-meta {
+        margin-bottom: 10px;
+    }
+    .hero-meta-text {
+        font-size: 0.75rem;
+    }
+    .hero-nav { display: none; }
+    .hero-dots {
+        bottom: 14px;
+        right: 16px;
+        gap: 6px;
+    }
+    .hero-dot {
+        width: 6px;
+        height: 5px;
+    }
+    .hero-dot.active {
+        width: 24px;
+    }
+    .btn-cta--big {
+        padding: 10px 22px;
+        font-size: 0.85rem;
+    }
+
+    .detail-backdrop-full { left: -16px; right: -16px; height: 360px; }
+    .detail-layout-content {
+        grid-template-columns: 1fr;
+        padding-top: 10px;
+        text-align: center;
+    }
+    .detail-poster-column {
+        max-width: 150px;
+        margin: 0 auto;
+    }
+    .detail-genres-row {
+        justify-content: center;
+    }
+
+    .cards-grid {
+        grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+        gap: 10px;
+    }
+    .cards-rail {
+        align-items: flex-start;
+    }
+    .card-title {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: unset;
+        line-height: 1.3;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+    }
+    .top-rail-card { width: 160px; }
+    .top-rank-number { font-size: 4rem; margin-right: -14px; }
+    .top-card-inner { width: 105px; }
+
+    .catalog-toolbar { flex-direction: column; align-items: stretch; }
+    .toolbar-group { justify-content: space-between; }
+
+    /* Player — raccourcis clavier non pertinents au tactile */
+    .player-shortcuts-details { display: none; }
+
+    /* Sections — Mobile plus compact */
+    .content-section {
+        margin-bottom: 26px;
+    }
+    .content-section--important {
+        margin-bottom: 34px;
+    }
+    .content-section--compact {
+        margin-bottom: 20px;
+    }
+    .section-header {
+        margin-bottom: 10px;
+    }
+    .section-title {
+        font-size: 0.95rem;
+    }
+    .section-title--large {
+        font-size: 1.05rem;
+    }
+    .section-title--page {
+        font-size: 1.15rem;
+    }
+
+    /* Onglets Top 10 : défilement horizontal plutôt qu'empilement cassé */
+    .top-tabs-bar {
+        overflow-x: auto;
+        max-width: 100%;
+        scrollbar-width: none;
+    }
+    .top-tabs-bar::-webkit-scrollbar { display: none; }
+}
+
+/* Téléphones : le catalogue se parcourt à 3 colonnes (densité type app),
+   au lieu de 2 colonnes de cartes géantes. */
+@media (max-width: 540px) {
+    :root {
+        /* Rail « Reprendre » : ~2 vignettes visibles + amorce de la
+           suivante à 430px (les autres rails gardent leurs tailles). */
+        --card-w-history: 172px;
+    }
+    .cards-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+    }
+}
+
+/* Réduction de mouvement — Accessibilité */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    .stream-card,
+    .stream-card:hover,
+    .card-poster-wrap img,
+    .stream-card:hover .card-poster-wrap img,
+    .card-play-overlay,
+    .card-play-btn,
+    .stream-card:hover .card-play-overlay,
+    .stream-card:hover .card-play-btn {
+        transition: none;
+    }
+    .stream-card:hover {
+        transform: none;
+    }
+    .stream-card:hover .card-poster-wrap img {
+        transform: none;
+    }
+    .stream-card:hover .card-play-btn {
+        transform: scale(1);
+    }
+    .hero-slide.active .hero-slide-backdrop::before,
+    .hero-slide.active .hero-slide-content,
+    .hero-slide.active .hero-slide-poster {
+        animation: none !important;
+        transform: none !important;
+    }
+    .hero-dot.active .hero-dot-fill {
+        width: 100% !important;
+        animation: none !important;
+    }
+}
+
+/* ==========================================================================
+   ÉTATS & MICRO-INTERACTIONS (Phase 8)
+   ========================================================================== */
+
+/* Confirmation d'ajout à Ma Liste — pulsation brève unique */
+@keyframes watchlist-confirm {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(0.96); }
+    100% { transform: scale(1); }
+}
+.watchlist-confirmed {
+    animation: watchlist-confirm 180ms ease-out;
+}
+
+/* Bouton de suppression (Ma Liste) — action destructive discrète mais
+   avec une zone tactile réelle (32px minimum). */
+.remove-fav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin: -6px -6px 0 0; /* la zone tactile déborde sans décaler la mise en page */
+    background: none;
+    border: none;
+    border-radius: var(--radius-btn);
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: var(--transition-fast);
+}
+.remove-fav-btn:hover {
+    color: var(--brand);
+    background: var(--brand-dim);
+}
+
+/* Focus clavier visible — uniquement :focus-visible (pas de halo à la souris).
+   :where() garde une spécificité nulle : les éléments qui possèdent déjà leur
+   propre style de focus (input recherche, select genres) le conservent. */
+:where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+/* =========================================================================
+   MODE TV & TÉLÉCOMMANDE (interface « 10-foot »)
+   Activé par /static/tv.js via la classe html.tv-mode — aucun effet sur
+   téléphone, tablette ou ordinateur.
+   ========================================================================= */
+
+/* Lecture à distance : texte un peu plus grand, curseur de souris masqué. */
+html.tv-mode {
+    font-size: 17px;
+}
+html.tv-mode,
+html.tv-mode * {
+    cursor: none !important;
+}
+
+/* Halo de sélection épais et lumineux (remplace le simple contour 2px). */
+html.tv-mode :where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 3px solid var(--brand-hover);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 6px var(--brand-dim), 0 0 24px 2px var(--brand-glow);
+    border-radius: var(--radius-btn);
+}
+
+/* Cartes poster : la sélection flèches déclenche le même effet que le
+   survol souris (lift + zoom + bouton play). */
+html.tv-mode .stream-card:focus-visible {
+    transform: translateY(-6px);
+}
+html.tv-mode .stream-card:focus-visible .card-poster-wrap img {
+    transform: scale(1.05);
+}
+html.tv-mode .stream-card:focus-visible .card-play-overlay {
+    opacity: 1;
+}
+html.tv-mode .stream-card:focus-visible .card-play-btn {
+    transform: scale(1);
+}
+
+/* Cartes « Reprendre la lecture » : le overlay play est déjà géré en
+   :focus-visible ; on renforce juste le halo propre à la carte. */
+html.tv-mode .history-card:focus-visible {
+    box-shadow: 0 0 0 6px var(--brand-dim), 0 0 24px 2px var(--brand-glow);
+}
+
+/* Rails horizontaux : marge interne pour ne jamais rogner l'anneau de
+   focus, et défilement aligné sur la carte sélectionnée. */
+html.tv-mode .cards-rail {
+    padding: 10px 10px 18px;
+    margin: -10px -10px -18px;
+    scroll-padding: 10px 0 18px 12px;
+}
+
+/* Contrôles du lecteur plus hauts et plus lisibles à distance. */
+html.tv-mode .server-pill-btn,
+html.tv-mode .player-ctrl-btn,
+html.tv-mode .btn-share {
+    min-height: 44px;
+    padding: 10px 16px;
+    font-size: 0.95rem;
+}
+html.tv-mode .server-pill-btn {
+    padding: 10px 18px;
+}
+
+/* Navigation du header : cibles de focus plus grandes. */
+html.tv-mode .main-nav .nav-link {
+    padding: 10px 14px;
+}
+
+/* Plateformes aux moteurs plus fragiles : on allège les effets coûteux
+   (backdrop-filter non supporté / lent sur anciens Tizen & webOS). */
+html.tv-tizen .site-header,
+html.tv-webos .site-header {
+    background: rgba(8, 9, 12, 0.98);
+}
+html.tv-tizen *,
+html.tv-webos * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+html.tv-tizen {
+    scroll-behavior: auto;
+}
+
+/* ---------------------------------------------------------------------------
+   FEEDBACK TACTILE — retour visuel à l'appui (le code ne définissait jusqu'ici
+   que des états :hover, invisibles au doigt). Trois couches :
+   1. états :active instantanés sur tous les éléments cliquables ;
+   2. onde "ripple" au point de contact (voir static/tap-feedback.js) ;
+   3. hygiène tactile : pas de délai de double-tap, pas de flash gris iOS.
+--------------------------------------------------------------------------- */
+
+/* Supprime le flash gris/bleu iOS/Android au profit de nos propres effets. */
+html {
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Réponse immédiate au doigt + sélection de texte évitée sur les commandes. */
+button,
+.btn-cta,
+.server-pill-btn,
+.episode-btn-card,
+.playlist-ep-chip,
+.player-ctrl-btn,
+.player-back-btn,
+.player-speed-btn,
+.hero-nav,
+.hero-dot,
+.rail-nav,
+.btn-share,
+.top-tab-btn,
+.version-segment-btn,
+.sort-segment-btn,
+.mobile-tab {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* --- 1. États pressés : le visuel change dès le contact --- */
+
+/* Boutons d'action (Regarder, Ma Liste, liens CTA…). */
+.btn-cta:active,
+.btn-share:active,
+.player-ctrl-btn:active,
+.player-back-btn:active,
+.history-remove-btn:active {
+    transform: scale(0.96);
+    filter: brightness(0.9);
+}
+
+/* Cartes de contenu : légère compression + léger enfoncement. */
+.stream-card:active {
+    transform: scale(0.97);
+}
+.stream-card:hover:active {
+    transform: translateY(-6px) scale(0.97);
+}
+.history-card:active {
+    transform: scale(0.98);
+}
+.top-rail-card:active {
+    transform: scale(0.97);
+}
+.top-rail-card:hover:active {
+    transform: translateY(-4px) scale(0.97);
+}
+
+/* Épisodes, serveurs, filtres, chips, liens de rails et navigation. */
+.episode-btn-card:active,
+.server-pill-btn:active,
+.playlist-ep-chip:active,
+.genre-chip:active,
+.detail-genre-badge:active,
+.detail-genre-more:active,
+.synopsis-read-more:active,
+.dd-item:active,
+.list-alias-link:active,
+.see-all-link:active,
+.top-tab-btn:active,
+.version-segment-btn:active,
+.sort-segment-btn:active {
+    transform: scale(0.97);
+}
+
+/* Liens de navigation (barre du haut) et onglets mobiles. */
+.nav-link:active {
+    color: var(--text-pure);
+    transform: scale(0.96);
+}
+.mobile-tab:active {
+    color: var(--text-pure);
+    background: rgba(255, 255, 255, 0.06);
+    transform: scale(0.96);
+}
+
+/* Contrôles du carrousel hero. */
+.hero-nav:active {
+    transform: translateY(-50%) scale(0.88);
+    background: rgba(8, 9, 12, 0.7);
+}
+.hero-dot:active {
+    transform: scale(1.15);
+    background: rgba(255, 255, 255, 0.6);
+}
+.rail-nav:active {
+    transform: scale(0.9);
+}
+
+/* --- 2. Onde "ripple" au point de contact --- */
+
+/* Pose par tap-feedback.js uniquement pendant l'animation, afin de ne pas
+   changer durablement l'empilement ni le rognage des cartes (ex. ombres). */
+.ripple-host {
+    position: relative;
+    overflow: hidden;
+}
+
+/* Garde anti-régression : .ripple-host force position:relative au pointerdown
+   (tap-feedback.js). Sur les contrôles positionnés en absolute — boutons du
+   hero (hero-nav) et flèches des rails (rail-nav) — ce changement faisait
+   "sauter" le bouton pendant le clic : le mouseup atterrissait hors du bouton,
+   le clic était retargeté sur la section et le carrousel ne répondait jamais.
+   Spécificité supérieure à .ripple-host : on restaure la position sans toucher
+   au rognage (overflow:hidden) qui contient l'onde. */
+.hero-nav.ripple-host,
+.rail-nav.ripple-host {
+    position: absolute;
+}
+
+.ripple {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.28);
+    transform: scale(0);
+    animation: noka-ripple 0.55s ease-out forwards;
+    will-change: transform, opacity;
+}
+
+@keyframes noka-ripple {
+    0% {
+        transform: scale(0);
+        opacity: 0.9;
+    }
+    70% {
+        opacity: 0.35;
+    }
+    100% {
+        transform: scale(1);
+        opacity: 0;
+    }
+}
+
+/* --- 3. Accessibilité : mouvement réduit = feedback statique uniquement --- */
+
+@media (prefers-reduced-motion: reduce) {
+    .ripple {
+        display: none;
+    }
+    .btn-cta:active,
+    .stream-card:active,
+    .history-card:active,
+    .top-rail-card:active,
+    .episode-btn-card:active,
+    .server-pill-btn:active,
+    .genre-chip:active,
+    .nav-link:active,
+    .mobile-tab:active {
+        transform: none;
+        filter: brightness(0.93);
+    }
+}

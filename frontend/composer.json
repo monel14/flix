@@ -1,0 +1,1 @@
+{"name":"nokatv/frontend","description":"Frontend PHP Twig Vue — API NokaTV","type":"project","require":{"php":">=8.2","ext-curl":"*","ext-mbstring":"*","twig/twig":"^3.0","vlucas/phpdotenv":"^5.6"}}

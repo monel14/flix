@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /_nokatv/
+Disallow: /backend/
+Disallow: /recherche
+Disallow: /ma-liste
+
+Sitemap: https://nokatv.xyz/sitemap.xml

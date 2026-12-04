@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from cache import DETAIL_TTL, PLAYER_TTL, cache
 from services.blocklist import is_blocked
+from services.player_policy import prioritize_servers
 from services.seo import page_seo
 from routes.detail import load_detail
 from scraper.coflix_client import CoflixFetchError, CoflixNotFoundError, coflix_get_json

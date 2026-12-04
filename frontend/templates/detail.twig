@@ -1,0 +1,166 @@
+{% extends "base.twig" %}
+{% from "_macros.twig" import version_badge %}
+
+
+{% block content %}
+<!-- 1. CINEMATIC DETAIL HERO BANNER (Chantier 5 — Pleine Page Non Enfermée) -->
+<div class="detail-cinematic-header">
+    {% if item.image_url %}
+    <div class="detail-backdrop-full" style="background-image: url('{{ item.image_url }}');"></div>
+    {% endif %}
+
+    <div class="detail-layout-content">
+        <!-- Colonne Affiche & Actions -->
+        <div class="detail-poster-column">
+            <img class="detail-poster-img" src="{{ item.image_url }}" alt="{{ item.title }}" loading="eager">
+
+            <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+                {% if item.first_episode_id %}
+                <a href="{{ playback_link(item,item.first_episode_id) }}" class="btn-cta btn-cta--primary btn-cta--big" style="width: 100%;">
+                    <i class="fas fa-play"></i> {{ item.type != 'movie' ? 'Épisode 1' : 'Regarder' }}
+                </a>
+                {% endif %}
+                
+                <div id="save-button" data-slug="{{ item.slug }}" data-type="{{ item.type }}" data-source="{{ item.source }}" data-title="{{ item.title }}" data-image="{{ item.image_url }}"></div>
+            </div>
+        </div>
+
+        <!-- Colonne Informations & Métadonnées -->
+        <div class="detail-meta-column">
+            <div class="detail-chips-row">
+                {% if item.version == 'VF' %}
+                <span class="card-badge card-badge--vf card-badge--static">VF</span>
+                {% elseif item.version %}
+                <span class="card-badge card-badge--vostfr card-badge--static">{{ item.version }}</span>
+                {% endif %}
+                {% if item.year %}<span class="detail-meta-chip">{{ item.year }}</span>{% endif %}
+                {% if item.content_type %}<span class="detail-meta-chip">{{ item.content_type }}</span>{% endif %}
+                {% if item.status %}<span class="detail-meta-chip">{{ item.status }}</span>{% endif %}
+            </div>
+
+            <h1 class="detail-main-title">{{ item.title }}</h1>
+
+            {% if item.genres %}
+            <div class="detail-genres-row">
+                {% for g in item.genres|slice(0,5) %}
+                <a href="/films?genre={{ g | lower | replace({' ':'-'}) }}" class="detail-genre-badge">
+                    {{ g }}
+                </a>
+                {% endfor %}
+                {% if item.genres | length > 5 %}
+                <span class="detail-genre-badge detail-genre-more">+{{ item.genres | length - 5 }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if item.synopsis %}
+            <div class="synopsis-wrapper">
+                <p class="detail-synopsis-text synopsis-collapsed" id="synopsis-text">{{ item.synopsis }}</p>
+                <button class="synopsis-read-more" id="synopsis-toggle" aria-expanded="false">Lire plus</button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- 2. SÉLECTEUR D'ÉPISODES (Séries) -->
+{% if item.type != 'movie' and item.episodes %}
+<section class="episodes-section-block">
+    {% set seasons = item.episodes | groupby('season') %}
+    <div class="episodes-header-bar">
+        <h2 class="section-title">Épisodes Disponibles ({{ item.episodes | length }})</h2>
+        {% if seasons | length > 1 %}
+        <div class="season-tabs-bar" id="season-tabs" role="tablist" aria-label="Saisons">
+            {% for season_num, eps in seasons %}
+            <button type="button" class="season-tab-btn {% if loop.first %}active{% endif %}" data-target-season="{{ season_num }}" role="tab" aria-selected="{{ loop.first ? 'true' : 'false' }}">
+                <i class="fas fa-folder-open"></i> Saison {{ season_num }} <span class="season-ep-count">({{ eps | length }})</span>
+            </button>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+
+    {% for season_num, eps in seasons %}
+    <div class="season-pane {% if not loop.first and seasons | length > 1 %}is-hidden{% endif %}" data-season-pane="{{ season_num }}">
+        <div class="episodes-grid-netflix">
+            {% for ep in eps %}
+            {% set ep_num = ep.number ?: loop.index %}
+            <a href="{{ playback_link(item,ep.id) }}" class="episode-card-grid" data-episode-id="{{ ep.id }}">
+                <div class="episode-grid-thumb">
+                    {% if item.image_url %}
+                    <img src="{{ item.image_url }}" alt="{{ ep.title }}" loading="lazy" class="episode-grid-thumb-img">
+                    {% endif %}
+                    <div class="episode-grid-thumb-overlay"></div>
+                    <span class="episode-grid-num-badge">{% if (ep_num ~ "")|length == 1 %}0{{ ep_num }}{% else %}{{ ep_num }}{% endif %}</span>
+                    {% if item.version %}
+                    <span class="episode-grid-version-badge">{{ item.version }}</span>
+                    {% endif %}
+                    <div class="episode-grid-play-btn"><i class="fas fa-play"></i></div>
+                </div>
+                <div class="episode-grid-content">
+                    <span class="episode-grid-title" title="{{ ep.title }}">{{ ep.title }}</span>
+                    <span class="episode-watched-badge hidden" title="Déjà vu"><i class="fas fa-check"></i></span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+
+<!-- 3. SEO EXTRA - Contenu unique pour corriger 936 Explorée non indexée -->
+<section class="content-section" style="margin-top:28px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:8px;padding:18px">
+  <h2 class="section-title">À propos de {{ item.title }}</h2>
+  <div style="color:var(--text-body);font-size:.9rem;line-height:1.65">
+    <p>
+      Regardez <strong>{{ item.title }}</strong> {% if item.year %}({{ item.year }}){% endif %} en streaming complet 
+      {% if item.version %}en {{ item.version }}{% else %}en VF et VOSTFR{% endif %} HD sur NokaTV.
+      {% if item.genres %}Genre{% if item.genres|length>1 %}s{% endif %}: {{ item.genres|join(', ') }}.{% endif %}
+      {% if item.type != 'movie' and item.episodes %}Série avec {{ item.episodes|length }} épisodes disponibles.{% endif %}
+    </p>
+    {% if item.synopsis %}
+    <p style="margin-top:8px">{{ item.synopsis|slice(0,400) }}{% if item.synopsis|length>400 %}...{% endif %}</p>
+    {% endif %}
+    <p style="margin-top:10px">
+      Où regarder {{ item.title }} ? Sur NokaTV, plateforme d'agrégation qui référence les sources 
+      sans héberger les vidéos. Si un lien est mort, signalez-le via <a href="/contact" style="color:var(--brand-hover);text-decoration:underline">contact</a>.
+    </p>
+  </div>
+
+  <!-- FAQ JSON-LD visible pour utilisateur + SEO -->
+  <div style="margin-top:18px">
+    <h3 class="section-title" style="font-size:.95rem">Questions fréquentes</h3>
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Où regarder {{ item.title }} en streaming gratuit ?</summary>
+      <p style="margin-top:6px;color:var(--text-muted)">Sur NokaTV, en cliquant sur le bouton Regarder ci-dessus. Choisissez la source (Voembed, Vidmoly, etc.) qui fonctionne.</p>
+    </details>
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">{{ item.title }} est-il en VF ou VOSTFR ?</summary>
+      <p style="margin-top:6px;color:var(--text-muted)">{% if item.version %}Version disponible: {{ item.version }}.{% else %}VF et VOSTFR disponibles selon les sources.{% endif %} Utilisez le filtre version en haut du catalogue.</p>
+    </details>
+  </div>
+</section>
+
+<!-- 4. TITRES SIMILAIRES (#related + similar) -->
+{% if related %}
+<section class="content-section" style="margin-top:28px">
+    <div class="section-header">
+        <h2 class="section-title">Vous aimerez aussi</h2>
+    </div>
+    <div class="cards-rail">
+        {% for item in related %}
+        <a href="{{ detail_link(item) }}" class="stream-card">
+            <div class="card-poster-wrap">
+                <img src="{{ item.image_url_url }}" alt="{{ item.title }}" loading="lazy">
+                {{ version_badge(item.version) }}
+                <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+            </div>
+            <div class="card-details">
+                <p class="card-title">{{ item.title }}</p>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% endblock %}

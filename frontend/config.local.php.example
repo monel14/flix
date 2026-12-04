@@ -1,0 +1,9 @@
+<?php
+// À copier en config.local.php UNIQUEMENT dans le dossier privé protégé.
+return [
+    'APP_ENV' => 'production',
+    'APP_URL' => 'https://votre-frontend.example',
+    'NOKATV_API_BASE_URL' => 'https://votre-backend.example',
+    'NOKATV_API_KEY' => '',
+    'CONTACT_EMAIL' => 'contact@nokatv.xyz',
+];

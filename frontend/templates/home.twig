@@ -1,0 +1,245 @@
+{% extends "base.twig" %}
+{% from "_macros.twig" import version_badge %}
+
+
+{% block content %}{% set hero_slides = sections.hero.items|default([]) %}{% set recent_movies = sections.movies.items|default([]) %}{% set recent_series = sections.series.items|default([]) %}{% set animation_movies = sections.animation_movies.items|default([]) %}{% set popular_animes = sections.animes.items|default([]) %}{% set popular_dramas = sections.dramas.items|default([]) %}{% set top_filter = top %}{% set top = sections.top.items|default([])|slice(0,10) %}
+
+<!-- 1. CINEMATIC HERO SHOWCASE -->
+{% if hero_slides %}
+<section class="hero-slider-section" id="hero-slider">
+    <div class="hero-slides-wrapper">
+        {% for slide in hero_slides %}
+        {% set hero_image_sd = slide.image_url | replace({'/w780/':'/w500/'}) %}
+        <div class="hero-slide {% if loop.first %}active{% endif %}" data-slide-index="{{ loop.index0 }}">
+            <div class="hero-slide-backdrop"
+                 style="background-image: url('{{ slide.image_url }}');"
+                 data-src="{{ slide.image_url }}"
+                 {% if hero_image_sd != slide.image_url %}data-fallback="{{ hero_image_sd }}"{% endif %}></div>
+            <div class="hero-slide-content">
+                <div class="hero-slide-meta">
+                    {% if slide.version %}<span class="hero-meta-text">{{ slide.version }}</span>{% endif %}
+                    {% if slide.year %}
+                        <span class="hero-meta-divider">·</span>
+                        <span class="hero-meta-text">{{ slide.year }}</span>
+                    {% endif %}
+                </div>
+                
+                {% if loop.first %}
+                <h1 class="hero-slide-title">{{ slide.title }}</h1>
+                {% else %}
+                <h2 class="hero-slide-title">{{ slide.title }}</h2>
+                {% endif %}
+                {% if slide.synopsis %}
+                <p class="hero-slide-synopsis">{{ slide.synopsis }}</p>
+                {% endif %}
+                <div class="hero-slide-actions">
+                    <a href="{{ detail_link(slide) }}" class="btn-cta btn-cta--primary btn-cta--big">
+                        <i class="fas fa-play"></i> Regarder
+                    </a>
+                    <button type="button"
+                            class="btn-cta btn-cta--secondary hero-watchlist-btn"
+                            data-item='{{ {"title": slide.title, "slug": slide.slug, "image": hero_image_sd, "version": slide.version|default(""), "source": slide.source|default("coflix"), "type": slide.type|default("movie")} | json_encode }}'
+                            aria-label="Ajouter {{ slide.title }} à ma liste">
+                        <i class="fas fa-plus"></i> <span>Ma Liste</span>
+                    </button>
+                </div>
+            </div>
+            {% if slide.image_url %}
+            
+            <div class="hero-slide-poster">
+                <img src="{{ hero_image_sd }}"
+                     alt="{{ slide.title }}"
+                     loading="eager"
+                     decoding="async"
+                     width="500" height="750"
+                     onerror="this.closest('.hero-slide-poster').style.display='none'">
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Contrôles Hero -->
+    {% if hero_slides | length > 1 %}
+    <button class="hero-nav hero-nav--prev" id="hero-prev" aria-label="Précédent"><i class="fas fa-chevron-left"></i></button>
+    <button class="hero-nav hero-nav--next" id="hero-next" aria-label="Suivant"><i class="fas fa-chevron-right"></i></button>
+    <div class="hero-dots" id="hero-dots">
+        {% for slide in hero_slides %}
+        <button class="hero-dot {% if loop.first %}active{% endif %}" data-idx="{{ loop.index0 }}" aria-label="Slide {{ loop.index }}"><span class="hero-dot-fill"></span></button>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+
+<!-- 2. REPRENDRE LA LECTURE (CONTINUE WATCHING) -->
+<section class="content-section content-section--important continue-watching-section" id="continue-watching-section">
+    <div class="section-header">
+        <h2 class="section-title section-title--large"><i class="fas fa-clock-rotate-left"></i> Reprendre la lecture</h2>
+    </div>
+    <div class="cards-rail" id="continue-watching-rail"></div>
+</section>
+
+
+<!-- 3. TOP 10 DU MOMENT -->
+{% if top %}
+<section class="content-section content-section--important">
+    <div class="section-header">
+        <h2 class="section-title section-title--large">Top 10 des Tendances</h2>
+        <div class="top-tabs-bar">
+            <a href="/?top=day" class="top-tab-btn {% if top_filter == 'day' %}active{% endif %}">Aujourd'hui</a>
+            <a href="/?top=week" class="top-tab-btn {% if top_filter == 'week' %}active{% endif %}">Cette semaine</a>
+            <a href="/?top=month" class="top-tab-btn {% if top_filter == 'month' %}active{% endif %}">Ce mois</a>
+        </div>
+    </div>
+    <div class="cards-rail">
+        {% for item in top %}
+        <a href="{{ detail_link(item) }}" class="top-rail-card">
+            <span class="top-rank-number">{{ loop.index }}</span>
+            <div class="top-card-inner">
+                <div class="card-poster-wrap">
+                    <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="{% if loop.index <= 4 %}eager{% else %}lazy{% endif %}">
+                    {{ version_badge(item.version) }}
+                    <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+
+<!-- 4. FILMS — catalogue principal, placé avant les sections "univers" -->
+<section class="content-section">
+    <div class="section-header">
+        <h2 class="section-title">Films</h2>
+        <a href="/films" class="see-all-link">Voir tout <i class="fas fa-chevron-right"></i></a>
+    </div>
+    <div class="cards-rail">
+        {% for item in recent_movies %}
+        <a href="{{ detail_link(item) }}" class="stream-card">
+            <div class="card-poster-wrap">
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+                {{ version_badge(item.version) }}
+                <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+            </div>
+            <div class="card-details">
+                <p class="card-title">{{ item.title }}</p>
+            </div>
+        </a>
+        {% else %}
+        <p style="color: var(--text-dim);">Aucun film disponible pour le moment.</p>
+        {% endfor %}
+    </div>
+</section>
+
+
+<!-- 5. FILMS D'ANIMATION -->
+{% if animation_movies %}
+<section class="content-section">
+    <div class="section-header">
+        <h2 class="section-title">Films d'animation</h2>
+        <a href="/films?genre=animation" class="see-all-link">Voir tout <i class="fas fa-chevron-right"></i></a>
+    </div>
+    <div class="cards-rail">
+        {% for item in animation_movies %}
+        <a href="{{ detail_link(item) }}" class="stream-card">
+            <div class="card-poster-wrap">
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+                {{ version_badge(item.version) }}
+                <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+            </div>
+            <div class="card-details">
+                <p class="card-title">{{ item.title }}</p>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+
+<!-- 6. SÉRIES — second pilier du catalogue (même importance que Films) -->
+<section class="content-section">
+    <div class="section-header">
+        <h2 class="section-title">Séries</h2>
+        <a href="/series" class="see-all-link">Voir tout <i class="fas fa-chevron-right"></i></a>
+    </div>
+    <div class="cards-rail">
+        {% for item in recent_series %}
+        <a href="{{ detail_link(item) }}" class="stream-card">
+            <div class="card-poster-wrap">
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+                {{ version_badge(item.version) }}
+                <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+            </div>
+            <div class="card-details">
+                <p class="card-title">{{ item.title }}</p>
+            </div>
+        </a>
+        {% else %}
+        <p style="color: var(--text-dim);">Aucune série disponible pour le moment.</p>
+        {% endfor %}
+    </div>
+</section>
+
+
+<!-- 7. ANIMÉS — section "univers", exploration après les catalogues -->
+{% if popular_animes %}
+<section class="content-section">
+    <div class="section-header">
+        <h2 class="section-title">Animés</h2>
+        <a href="/animes" class="see-all-link">Voir tout <i class="fas fa-chevron-right"></i></a>
+    </div>
+    <div class="cards-rail">
+        {% for item in popular_animes %}
+        <a href="{{ detail_link(item) }}" class="stream-card">
+            <div class="card-poster-wrap">
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+                {{ version_badge(item.version) }}
+                <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+            </div>
+            <div class="card-details">
+                <p class="card-title">{{ item.title }}</p>
+                {% if item.latest_episode %}
+                <p class="card-meta-line"><span>Ép. {{ item.latest_episode }}</span></p>
+                {% endif %}
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+
+<!-- 8. K-DRAMAS — dernière section, clôture de la page -->
+{% if popular_dramas %}
+<section class="content-section content-section--compact">
+    <div class="section-header">
+        <h2 class="section-title">K-Dramas</h2>
+        <a href="/dramas" class="see-all-link">Voir tout <i class="fas fa-chevron-right"></i></a>
+    </div>
+    <div class="cards-rail">
+        {% for item in popular_dramas %}
+        <a href="{{ detail_link(item) }}" class="stream-card">
+            <div class="card-poster-wrap">
+                <img src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+                {{ version_badge(item.version) }}
+                <div class="card-play-overlay"><div class="card-play-btn"><i class="fas fa-play"></i></div></div>
+            </div>
+            <div class="card-details">
+                <p class="card-title">{{ item.title }}</p>
+                {% if item.latest_episode %}
+                <p class="card-meta-line"><span>Ép. {{ item.latest_episode }}</span></p>
+                {% endif %}
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% endblock %}
+
