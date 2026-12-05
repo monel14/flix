@@ -52,3 +52,26 @@ def test_singleflight():
         assert await asyncio.gather(*(load_catalog('x',60,load) for _ in range(5)))==[[3]]*5
         assert calls==1
     asyncio.run(run())
+
+def test_fallback_does_not_release_other_mem_lock(monkeypatch):
+    import services.catalog_resilience as cr
+    monkeypatch.setattr(cr, 'fcntl', None)
+    cr._mem_locks.clear()
+    async def run():
+        module.cache.set('stale-key', ['old'], -1)
+        entered = asyncio.Event()
+        release_holder = asyncio.Event()
+        async def slow_loader():
+            entered.set()
+            await release_holder.wait()
+            return ['new']
+        holder = asyncio.create_task(load_catalog('stale-key', 60, slow_loader))
+        await entered.wait()
+        lock = cr._mem_locks['stale-key']
+        assert lock.locked()
+        assert await load_catalog('stale-key', 60, slow_loader) == ['old']
+        assert lock.locked()
+        release_holder.set()
+        assert await holder == ['new']
+        assert not lock.locked()
+    asyncio.run(run())

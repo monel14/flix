@@ -38,6 +38,7 @@ async def load_catalog(key, ttl, loader):
     folder.mkdir(parents=True, exist_ok=True)
     lock = None
     mem_lock = None
+    mem_acquired = False
     try:
         if fcntl is not None:
             lock=open(folder/(hashlib.sha256(key.encode()).hexdigest()+'.lock'),'a')
@@ -58,6 +59,7 @@ async def load_catalog(key, ttl, loader):
                 if time.monotonic()>=deadline: raise TimeoutError('Catalogue refresh busy')
                 await asyncio.sleep(.1)
             await mem_lock.acquire()
+            mem_acquired = True
         current=cache.get_stale(key)
         if current and current['expires']>time.time(): return current['data']
         try:
@@ -74,5 +76,5 @@ async def load_catalog(key, ttl, loader):
     finally:
         if lock is not None:
             lock.close()  # Releases lock on success, error and cancellation.
-        if mem_lock is not None and mem_lock.locked():
+        if mem_acquired:
             mem_lock.release()
