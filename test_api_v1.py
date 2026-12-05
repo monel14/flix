@@ -16,17 +16,12 @@ DETAIL = '''<main id="main"><div class="post-title"><h1>Demo</h1></div>
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     monkeypatch.setenv('NOKATV_API_KEY', 'test-only-key')
     monkeypatch.setenv('NOKATV_API_PUBLIC_URL', 'https://api.example.org')
     api._requests.clear()
-    store = {}
-    monkeypatch.setattr(api.cache, 'get', lambda key: store.get(key))
-    async def get_or_set(key, ttl, loader, **kwargs):
-        result = await loader()
-        store[key] = result
-        return result
-    monkeypatch.setattr(api.cache, 'get_or_set', get_or_set)
+    import cache as cache_module
+    monkeypatch.setattr(cache_module, 'DB_PATH', tmp_path/'cache.db')
     monkeypatch.setattr(api, 'voiranime_get_html', AsyncMock(return_value=LIST))
     app = FastAPI()
     app.include_router(api.router)

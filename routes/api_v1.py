@@ -21,6 +21,7 @@ from scraper.voiranime_parser import (VOIRANIME_GENRES, get_voiranime_last_page,
 from services.blocklist import is_blocked
 from services import api_catalog as catalog
 import asyncio
+from services.catalog_resilience import degraded
 
 logger = logging.getLogger(__name__)
 # Limiteur par processus et par clé serveur (pas de confiance dans X-Forwarded-For).
@@ -28,6 +29,8 @@ _requests: dict[str, deque] = {}
 
 
 async def authorize(response: Response, x_api_key: str | None = Header(default=None)):
+    from services.catalog_resilience import degraded
+    degraded.set(False)
     response.headers['Cache-Control'] = 'private, no-store'
     response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     expected = os.getenv('NOKATV_API_KEY', '').strip()
@@ -127,6 +130,9 @@ async def cached_html(key: str, path: str, ttl: int):
         fresh = cache.get(cache_key)
         if fresh is not None:
             return fresh
+        if key.startswith('list:'):
+            from services.catalog_resilience import load_catalog
+            return await load_catalog(cache_key, ttl, load)
         return await cache.get_or_set(cache_key, ttl, load, allow_stale_on_error=False)
     except VoiranimeNotFoundError:
         raise HTTPException(404, detail={'code': 'not_found'}) from None
@@ -153,7 +159,7 @@ async def animes(request: Request, page: int = Query(1, ge=1, le=1000),
     html = await cached_html(f'list:{genre}:{sort}:{page}', path, HOME_TTL)
     items = [item_payload(i, request) for i in catalog.version_filter(parse_voiranime_list(html), version) if not is_blocked(i['slug'])]
     return {'items': items, 'pagination': {'page': page, 'has_next': get_voiranime_last_page(html) > page,
-            'total_pages': None}}
+            'total_pages': None}, 'warnings': ([{'code':'stale_cache','source':'voiranime'}] if degraded.get() else [])}
 
 
 @router.get('/search', response_model=Listing)
@@ -198,7 +204,10 @@ async def catalog_call(awaitable):
 
 
 def listing_payload(data, request):
-    return {**data, 'items': [item_payload(i, request) for i in data['items']]}
+    from services.catalog_resilience import degraded
+    warnings = list(data.get('warnings', []))
+    if degraded.get(): warnings.append({'code': 'stale_cache', 'source': 'catalog'})
+    return {**data, 'warnings': warnings, 'items': [item_payload(i, request) for i in data['items']]}
 
 
 def detail_payload(data, request):
@@ -265,7 +274,15 @@ async def home(request: Request, top: Literal['day', 'week', 'month'] = 'day'):
             'series': catalog.coflix_list('series'), 'animation_movies': catalog.coflix_list('movie', genre='animation'),
             'dramas': catalog.drama_list(), 'animes': animes(request, page=1, genre=None, sort='latest', version='all'),
             'top': catalog.top_items(top)}
-    results = await asyncio.gather(*jobs.values(), return_exceptions=True)
+    async def run_section(job):
+        degraded.set(False)
+        result = await job
+        if degraded.get():
+            warning = {'code': 'stale_cache', 'source': 'catalog'}
+            if isinstance(result, list): result = {'items': result, 'warnings': [warning]}
+            else: result = {**result, 'warnings': [*result.get('warnings', []), warning]}
+        return result
+    results = await asyncio.gather(*(run_section(job) for job in jobs.values()), return_exceptions=True)
     sections, warnings, success = {}, [], 0
     for name, result in zip(jobs, results):
         if isinstance(result, BaseException):

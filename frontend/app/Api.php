@@ -20,7 +20,9 @@ final class Api {
         curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>25,
             CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
             CURLOPT_USERAGENT=>'NokaTV-PHP/0.1',CURLOPT_HTTPHEADER=>['Accept: application/json','X-API-Key: '.$this->key]]);
-        $body=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+        $body=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+        $errno=curl_errno($curl);$duration=(float)curl_getinfo($curl,CURLINFO_TOTAL_TIME);curl_close($curl);
+        if($body===false || $status!==200)error_log(sprintf('NokaTV API failure endpoint=%s status=%d curl_errno=%d duration=%.3f',explode('?', $path,2)[0],$status,$errno,$duration));
         if ($body === false || $status !== 200) throw new ApiError(in_array($status,[404,429],true) ? $status : 503);
         $data=json_decode($body,true);
         if (!is_array($data)) throw new ApiError(503);

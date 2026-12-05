@@ -40,6 +40,9 @@ async def cached(key, ttl, loader):
     try:
         async def bounded():
             return await asyncio.wait_for(loader(), timeout=20)
+        if ':list:' in key or ':hero' in key or ':top:' in key:
+            from services.catalog_resilience import load_catalog
+            return await load_catalog('api:v1:catalog:' + key, ttl, bounded)
         return await cache.get_or_set('api:v1:catalog:' + key, ttl, bounded, allow_stale_on_error=False)
     except NOT_FOUND:
         raise CatalogError(404, 'not_found') from None
