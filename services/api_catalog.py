@@ -14,6 +14,7 @@ from scraper import voiranime_client as ac, voiranime_parser as ap
 from scraper import frenchstream_client as fc, frenchstream_parser as fp
 from services.blocklist import is_blocked
 from services.dedup import merge_variants
+from services.stream_extractor import enrich_servers_with_direct
 
 
 class CatalogError(Exception):
@@ -329,6 +330,10 @@ async def playback(kind, slug, episode_id, source='auto'):
                        'type': s.get('server_type') or 'embed', 'version': s.get('version') or episode.get('version') or data.get('version', '')})
     if not result:
         raise CatalogError(404, 'no_servers')
+    try:
+        result = await enrich_servers_with_direct(result)
+    except Exception:
+        pass
     return {'type': kind, 'slug': slug, 'source': actual_source, 'episode_id': episode_id,
             'servers': result, 'previous_episode_id': str(episodes[pos-1]['episode_id']) if pos > 0 else None,
             'next_episode_id': str(episodes[pos+1]['episode_id']) if pos+1 < len(episodes) else None}

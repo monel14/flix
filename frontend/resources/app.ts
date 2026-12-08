@@ -56,19 +56,47 @@ if(player)createApp({setup(){
  const selected=ref(0),started=ref(false),error=ref(''),video=ref<HTMLVideoElement>();let engine:any,run=0;
  const dispose=()=>{run++;engine?.destroy();engine=null;if(video.value){video.value.pause();video.value.removeAttribute('src');video.value.load();}};
  const direct=(s:Server)=>/\.(m3u8|mp4|webm)(?:[?#]|$)/i.test(s.url)||['hls','m3u8','mp4','video','direct'].includes(s.type.toLowerCase());
+ const fallbackNext=(msg:string)=>{
+  if(selected.value+1<servers.length){
+   dispose();
+   selected.value+=1;
+   error.value='';
+   const next=servers[selected.value];
+   if(next&&direct(next))void launch();
+   else started.value=true;
+  }else error.value=msg;
+ };
  const launch=async()=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();const s=servers[selected.value];if(!s||!direct(s)||!video.value)return;
   const v=video.value;
   if(/m3u8/i.test(s.url)||['hls','m3u8'].includes(s.type.toLowerCase())){
    if(v.canPlayType('application/vnd.apple.mpegurl'))v.src=s.url;
-   else try{const {default:Hls}=await import('hls.js');if(generation!==run)return;if(!Hls.isSupported())throw new Error();engine=new Hls();engine.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)error.value='Flux indisponible ou incompatible. Essaie un autre serveur.';});engine.loadSource(s.url);engine.attachMedia(v);}catch{error.value='Ce navigateur ne peut pas lire ce flux. Essaie un autre serveur.';}
-  }else v.src=s.url;
+   else try{
+    const {default:Hls}=await import('hls.js');if(generation!==run)return;if(!Hls.isSupported())throw new Error();
+    const downlink=(navigator as any).connection?.downlink;
+    engine=new Hls({
+     startLevel:-1,
+     capLevelToPlayerSize:true,
+     abrEwmaDefaultEstimate:typeof downlink==='number'&&downlink>0?downlink*1_000_000:1_500_000,
+     abrBandWidthFactor:0.9,
+     abrBandWidthUpFactor:0.7,
+     maxBufferLength:30,
+     maxMaxBufferLength:60,
+    });
+    engine.on(Hls.Events.MANIFEST_PARSED,()=>{if(generation===run)v.play().catch(()=>{});});
+    engine.on(Hls.Events.ERROR,(_:any,data:any)=>{
+     if(generation!==run||!data?.fatal)return;
+     fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.');
+    });
+    engine.loadSource(s.url);engine.attachMedia(v);
+   }catch{fallbackNext('Ce navigateur ne peut pas lire ce flux. Essaie un autre serveur.');}
+  }else{v.src=s.url;v.play().catch(()=>{});}
  };
  const choose=(index:number)=>{dispose();selected.value=index;started.value=false;error.value='';};
  onBeforeUnmount(dispose);
  return()=>{
   const s=servers[selected.value];if(!s)return h('p',{class:'source-warning'},'Aucun lecteur compatible disponible.');
   return[h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')))),
-h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?h('video',{ref:video,controls:true,preload:'none',playsinline:true,onError:()=>error.value='Impossible de charger ce média. Essaie un autre serveur.'}):h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
+h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?h('video',{ref:video,controls:true,preload:'none',playsinline:true,onError:()=>{if(started.value)fallbackNext('Impossible de charger ce média. Essaie un autre serveur.');}}):h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
 
    error.value?h('p',{class:'source-warning',role:'status'},error.value):null,
    s.url.startsWith('http:')&&location.protocol==='https:'?h('p',{class:'source-warning'},'Ce serveur HTTP peut être bloqué sur une page HTTPS. Choisis un autre serveur.'):null,
