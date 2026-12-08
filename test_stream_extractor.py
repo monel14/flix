@@ -12,16 +12,16 @@ def test_identify_host():
     assert identify_host("https://sendvid.com/embed/abc123") == "sendvid"
     assert identify_host("https://vidmoly.to/embed-xyz.html") == "vidmoly"
     assert identify_host("https://vidmoly.net/embed-xyz.html") == "vidmoly"
-    assert identify_host("https://uqload.to/embed-123.html") == "uqload"
-    assert identify_host("https://uqload.vc/embed-123.html") == "uqload"
+    assert identify_host("https://uqload.to/embed-123.html") is None
+    assert identify_host("https://uqload.vc/embed-123.html") is None
     assert identify_host("https://streamtape.com/e/123") is None
     assert identify_host("javascript:alert(1)") is None
 
-    inner = base64.urlsafe_b64encode(b"https://uqload.vc/embed-abc.html").decode().rstrip("=")
+    inner = base64.urlsafe_b64encode(b"https://vidmoly.to/embed-abc.html").decode().rstrip("=")
     outer = base64.urlsafe_b64encode(f"url:{inner}|c|123|sig".encode()).decode().rstrip("=")
     wrapped = f"https://fsprotect.link/protect/embed.php?t={outer}"
-    assert unwrap_embed_url(wrapped) == "https://uqload.vc/embed-abc.html"
-    assert identify_host(wrapped) == "uqload"
+    assert unwrap_embed_url(wrapped) == "https://vidmoly.to/embed-abc.html"
+    assert identify_host(wrapped) == "vidmoly"
 
 
 def test_parse_direct_stream_sendvid_vidmoly_uqload():
@@ -66,8 +66,6 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
             return ("https://cdn.sendvid.com/v.mp4", "mp4")
         if "vidmoly.to" in url:
             return ("https://cdn.vidmoly.to/master.m3u8", "hls")
-        if "uqload.to" in url:
-            return ("https://cdn.uqload.to/master.m3u8", "hls")
         return None
 
     monkeypatch.setattr("services.stream_extractor.extract_direct_stream", fake_extract)
@@ -82,7 +80,6 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
     enriched = asyncio.run(enrich_servers_with_direct(servers))
     assert [s["name"] for s in enriched] == [
         "Vidmoly (Direct)",
-        "Uqload (Direct)",
         "Sendvid (Direct)",
         "Streamtape",
         "Sendvid",
@@ -90,5 +87,4 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
         "Vidmoly",
     ]
     assert enriched[0]["type"] == "hls"
-    assert enriched[1]["type"] == "hls"
-    assert enriched[2]["type"] == "mp4"
+    assert enriched[1]["type"] == "mp4"

@@ -86,7 +86,7 @@ def unwrap_embed_url(url: str) -> str:
 
 
 def identify_host(url: str) -> str | None:
-    """Retourne 'sendvid', 'vidmoly', 'uqload' ou None si l'hôte n'est pas géré."""
+    """Retourne 'sendvid', 'vidmoly' ou None si l'hôte n'est pas géré (uqload exclu: anti-hotlink 30s)."""
     unwrapped = unwrap_embed_url(url)
     parts = urlsplit(unwrapped)
     if parts.scheme not in ("http", "https") or not parts.netloc:
@@ -96,8 +96,6 @@ def identify_host(url: str) -> str | None:
         return "sendvid"
     if _VIDMOLY_HOST_RE.search(host):
         return "vidmoly"
-    if _UQLOAD_HOST_RE.search(host):
-        return "uqload"
     return None
 
 
