@@ -11,6 +11,7 @@ from cache import DETAIL_TTL, HOME_TTL, PLAYER_TTL, cache
 from services.blocklist import is_blocked
 from services.dedup import canonical_path_for, should_redirect_to_preferred, version_label
 from services.genre_seo import get_genre_seo
+from services.player_media import with_direct_streams
 from services.related import get_similar_items
 from services.seo import content_seo, item_list_json_ld, page_seo, title_qualifiers
 from scraper.voirdrama_client import VoirdramaFetchError, VoirdramaNotFoundError, voirdrama_get_html
@@ -345,6 +346,7 @@ async def drama_player(request: Request, slug: str, episode_slug: str) -> HTMLRe
                 logger.debug("FrenchStream complément %s/%s : %s", slug, episode_slug, exc)
     if not servers:
         raise HTTPException(status_code=404, detail="Aucun lecteur disponible pour cet épisode de drama.")
+    servers = await with_direct_streams(servers)
     ep_index = next((i for i, e in enumerate(episodes) if e["episode_id"] == episode_slug), -1)
     prev_ep = episodes[ep_index - 1] if ep_index > 0 else None
     next_ep = episodes[ep_index + 1] if ep_index >= 0 and ep_index + 1 < len(episodes) else None

@@ -28,7 +28,7 @@ from services.sitemap import collect_sitemap_paths
 from services.sw import generate_service_worker
 from services.templates import templates
 SITE_NAME = "NokaTV"
-from routes import anime, api_v1, detail, drama, home, player, search
+from routes import anime, api_v1, detail, drama, hls_proxy, home, player, search
 from scraper.coflix_client import SOURCE_URL as COFLIX_SOURCE_URL, close_coflix_client
 from scraper.frenchstream_client import close_frenchstream_client
 from scraper.voirdrama_client import close_voirdrama_client, get_voirdrama_client
@@ -1086,6 +1086,7 @@ async def server_error_handler(request: Request, exc: Exception):
 app.include_router(home.router)
 app.include_router(detail.router)
 app.include_router(player.router)
+app.include_router(hls_proxy.router)
 app.include_router(drama.router)
 app.include_router(anime.router)
 app.include_router(api_v1.router)

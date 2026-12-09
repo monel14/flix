@@ -54,6 +54,8 @@
         {% for srv in servers %}
         <button class="server-pill-btn {% if loop.first %}active{% endif %}"
                 data-link="{{ srv.server_link }}"
+                data-src="{{ srv.player_src or srv.server_link }}"
+                data-type="{{ 'hls' if srv.server_type == 'hls' else ('mp4' if srv.server_type == 'mp4' else 'embed') }}"
                 data-idx="{{ loop.index0 }}">
             {{ srv.server_name }}
         </button>
@@ -62,12 +64,16 @@
 
     <!-- 3. CADRE CINÉMA THEATER (Iframe) - autoplay fs16 style -->
     <div class="theater-frame-box" id="theater-box" data-slug="drama-{{ slug }}-{{ episode_slug }}">
+        {% set _d = default_server if default_server %}
+        <video id="player-video" controls playsinline preload="none"
+               style="width:100%;height:100%;background:#000;{% if not (_d and _d.is_direct) %}display:none;{% endif %}"
+               {% if _d and _d.is_direct %}src="{{ _d.player_src }}"{% endif %}>
+        </video>
         <iframe id="player-frame"
-                src="{{ (default_server.server_link ~ ('&autoplay=1' if '?' in default_server.server_link else '?autoplay=1')) if default_server and default_server.server_link else '' }}"
-
+                src="{{ (default_server.server_link ~ ('&autoplay=1' if '?' in default_server.server_link else '?autoplay=1')) if default_server and default_server.server_link and not default_server.is_direct else '' }}"
+                {% if default_server and default_server.is_direct %}style="display:none"{% endif %}
                 allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                referrerpolicy="no-referrer-when-downgrade"
-                scrolling="no">
+                referrerpolicy="no-referrer-when-downgrade">
         </iframe>
         {% if not servers %}
         <div class="player-frame-status">
@@ -209,5 +215,6 @@
     }
 })();
 </script>
+<script src="{{ static_url('player-hls.js') }}"></script>
 <script src="{{ static_url('flix-autoplay.js') }}"></script>
 {% endblock %}
