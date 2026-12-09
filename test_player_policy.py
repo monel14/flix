@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -123,3 +125,106 @@ def test_service_worker_dynamic_generation():
     assert "/static/style.css?v=" in content
 
 
+
+
+# ---------------------------------------------------------------------------
+# Priorisation des serveurs et détection de type de flux
+#
+# Régression : le commit 43d97c6 (« revert ad-mitigation ») a supprimé
+# `prioritize_servers` et `detect_stream_type` de services/player_policy.py
+# tout en laissant leurs appels dans routes/player.py (lignes 81 et 129) et
+# services/api_catalog.py. Résultat : NameError à chaque ouverture de lecteur
+# et à chaque appel /api/servers. Ces tests verrouillent les deux fonctions.
+# ---------------------------------------------------------------------------
+
+from services.player_policy import detect_stream_type, prioritize_servers
+
+
+def test_prioritize_servers_is_bound_in_player_module():
+    """routes/player.py appelle prioritize_servers : le nom doit être lié.
+
+    L'import du module réussit même quand le nom est absent (le NameError
+    n'arrive qu'à l'appel, la référence étant dans un corps de fonction).
+    On vérifie donc l'attribut du module, pas seulement l'import.
+    """
+    import routes.player
+    assert hasattr(routes.player, "prioritize_servers"), (
+        "prioritize_servers appelé par routes/player.py mais non défini/importé "
+        "-> NameError sur /regarder/... et /api/servers/..."
+    )
+
+
+def test_detect_stream_type_is_bound_in_api_catalog():
+    import services.api_catalog
+    for name in ("detect_stream_type", "prioritize_servers"):
+        assert hasattr(services.api_catalog, name), f"{name} non lié"
+
+
+def test_prioritize_servers_callable_from_player():
+    """Reproduit l'appel exact de routes/player.py:81 avec la clé server_link."""
+    import routes.player
+    servers = [{"server_name": "Vidzy", "server_link": "https://vidzy.org/e.html", "server_type": "embed"}]
+    assert routes.player.prioritize_servers(servers) == servers
+
+
+@pytest.mark.parametrize("link,declared,expected", [
+    ("https://cdn.uqload.to/hls2/x/master.m3u8?t=1", "", "hls"),
+    ("https://cdn.vidmoly.to/master.m3u8", "embed", "hls"),
+    ("https://cdn.sendvid.com/v.mp4", "", "mp4"),
+    ("https://x.example/clip.webm", "", "mp4"),
+    ("https://vidzy.org/embed-abc.html", "embed", "embed"),
+    ("https://x.example/page", "hls", "hls"),
+    ("https://x.example/page", "", "embed"),
+    ("", "", "embed"),
+    ("javascript:alert(1)", "", "embed"),
+])
+def test_detect_stream_type(link, declared, expected):
+    assert detect_stream_type(link, declared) == expected
+
+
+def test_direct_streams_come_first():
+    servers = [
+        {"name": "Vidzy", "url": "https://vidzy.org/embed-a.html", "type": "embed"},
+        {"name": "Uqload (Direct)", "url": "https://cdn.uqload.to/master.m3u8", "type": "hls"},
+        {"name": "Sendvid", "url": "https://sendvid.com/embed/b", "type": "embed"},
+    ]
+    assert prioritize_servers(servers)[0]["name"] == "Uqload (Direct)"
+
+
+def test_uqload_beats_vidzy_for_embeds():
+    """uqload est extractible, vidzy est verrouillé par licence : uqload d'abord."""
+    servers = [
+        {"name": "Vidzy", "url": "https://vidzy.org/embed-a.html", "type": "embed"},
+        {"name": "Uqload", "url": "https://uqload.vc/embed-b.html", "type": "embed"},
+    ]
+    assert [s["name"] for s in prioritize_servers(servers)] == ["Uqload", "Vidzy"]
+
+
+def test_vidzy_is_last_among_embeds():
+    servers = [
+        {"name": "Vidzy", "url": "https://vidzy.org/embed-a.html", "type": "embed"},
+        {"name": "Streamtape", "url": "https://streamtape.com/e/x", "type": "embed"},
+        {"name": "Vidmoly", "url": "https://vidmoly.to/embed-c.html", "type": "embed"},
+    ]
+    assert prioritize_servers(servers)[-1]["name"] == "Vidzy"
+
+
+def test_prioritize_is_idempotent_and_non_mutating():
+    servers = [
+        {"name": "Vidzy", "url": "https://vidzy.org/embed-a.html", "type": "embed"},
+        {"name": "Uqload", "url": "https://uqload.vc/embed-b.html", "type": "embed"},
+    ]
+    before = [dict(s) for s in servers]
+    once = prioritize_servers(servers)
+    twice = prioritize_servers(once)
+    assert [s["name"] for s in once] == [s["name"] for s in twice]
+    assert servers == before, "la liste d'entrée ne doit pas être modifiée"
+
+
+def test_prioritize_handles_empty_and_server_key_shape():
+    assert prioritize_servers([]) == []
+    servers = [
+        {"server_name": "Vidzy", "server_link": "https://vidzy.org/embed-a.html", "type": "embed"},
+        {"server_name": "Uqload", "server_link": "https://uqload.vc/embed-b.html", "type": "embed"},
+    ]
+    assert prioritize_servers(servers)[0]["server_name"] == "Uqload"

@@ -14,6 +14,7 @@ from scraper import voiranime_client as ac, voiranime_parser as ap
 from scraper import frenchstream_client as fc, frenchstream_parser as fp
 from services.blocklist import is_blocked
 from services.dedup import merge_variants
+from services.player_policy import detect_stream_type, prioritize_servers
 from services.stream_extractor import enrich_servers_with_direct
 
 
@@ -327,9 +328,10 @@ async def playback(kind, slug, episode_id, source='auto'):
             continue
         seen.add(link)
         result.append({'name': s.get('server_name') or f'Serveur {len(result)+1}', 'url': link,
-                       'type': s.get('server_type') or 'embed', 'version': s.get('version') or episode.get('version') or data.get('version', '')})
+                       'type': detect_stream_type(link, s.get('server_type') or ''), 'version': s.get('version') or episode.get('version') or data.get('version', '')})
     if not result:
         raise CatalogError(404, 'no_servers')
+    result = prioritize_servers(result)
     try:
         result = await enrich_servers_with_direct(result)
     except Exception:
