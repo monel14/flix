@@ -52,7 +52,7 @@ if(saved)createApp({setup(){
 interface Server {name:string;url:string;type:string;version:string}
 const player=document.querySelector<HTMLElement>('#video-player');
 if(player)createApp({setup(){
- let servers:Server[]=[];try{servers=JSON.parse(player.dataset.config||'[]').filter((s:Server)=>{try{const u=new URL(s.url);return ['http:','https:'].includes(u.protocol)&&u.origin!==location.origin;}catch{return false;}});}catch{}
+ let servers:Server[]=[];try{servers=JSON.parse(player.dataset.config||'[]').filter((s:Server)=>{try{const u=new URL(s.url,location.href);const sameOrigin=u.origin===location.origin;/* Notre proxy HLS est une source légitime : il sert le flux depuis notre domaine pour fournir le bon Referer au CDN. */const isProxy=u.pathname.startsWith('/hls/');return ['http:','https:'].includes(u.protocol)&&(!sameOrigin||isProxy);}catch{return false;}});}catch{}
  const selected=ref(0),started=ref(false),error=ref(''),video=ref<HTMLVideoElement>();let engine:any,run=0;
  const dispose=()=>{run++;engine?.destroy();engine=null;if(video.value){video.value.pause();video.value.removeAttribute('src');video.value.load();}};
  const direct=(s:Server)=>/\.(m3u8|mp4|webm)(?:[?#]|$)/i.test(s.url)||['hls','m3u8','mp4','video','direct'].includes(s.type.toLowerCase());
@@ -69,9 +69,13 @@ if(player)createApp({setup(){
  const launch=async()=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();const s=servers[selected.value];if(!s||!direct(s)||!video.value)return;
   const v=video.value;
   if(/m3u8/i.test(s.url)||['hls','m3u8'].includes(s.type.toLowerCase())){
-   if(v.canPlayType('application/vnd.apple.mpegurl'))v.src=s.url;
+   /* Chromium renvoie "maybe" pour HLS sans savoir le lire : on ne fait confiance
+      au lecteur natif que sur "probably", sinon hls.js (MSE) d'abord. */
+   const nativeHls=v.canPlayType('application/vnd.apple.mpegurl');
+   if(nativeHls==='probably'){v.src=s.url;void v.play().catch(()=>{});}
    else try{
-    const {default:Hls}=await import('hls.js');if(generation!==run)return;if(!Hls.isSupported())throw new Error();
+    const {default:Hls}=await import('hls.js');if(generation!==run)return;
+    if(!Hls.isSupported()){if(nativeHls)v.src=s.url;else throw new Error();void v.play().catch(()=>{});}else{
     const downlink=(navigator as any).connection?.downlink;
     engine=new Hls({
      startLevel:-1,
@@ -87,7 +91,7 @@ if(player)createApp({setup(){
      if(generation!==run||!data?.fatal)return;
      fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.');
     });
-    engine.loadSource(s.url);engine.attachMedia(v);
+    engine.loadSource(s.url);engine.attachMedia(v);}
    }catch{fallbackNext('Ce navigateur ne peut pas lire ce flux. Essaie un autre serveur.');}
   }else{v.src=s.url;v.play().catch(()=>{});}
  };

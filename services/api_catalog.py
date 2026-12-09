@@ -14,6 +14,7 @@ from scraper import voiranime_client as ac, voiranime_parser as ap
 from scraper import frenchstream_client as fc, frenchstream_parser as fp
 from services.blocklist import is_blocked
 from services.dedup import merge_variants
+from services.player_links import prepare_servers
 from services.player_policy import detect_stream_type, prioritize_servers
 from services.stream_extractor import enrich_servers_with_direct
 
@@ -334,6 +335,12 @@ async def playback(kind, slug, episode_id, source='auto'):
     result = prioritize_servers(result)
     try:
         result = await enrich_servers_with_direct(result)
+    except Exception:
+        pass
+    # Les flux directs extractibles passent par notre proxy /hls/ : le CDN
+    # exige un Referer de l'hébergeur que le navigateur ne peut pas fournir.
+    try:
+        result = prepare_servers(result)
     except Exception:
         pass
     return {'type': kind, 'slug': slug, 'source': actual_source, 'episode_id': episode_id,
