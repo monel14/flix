@@ -1,0 +1,79 @@
+"""Route de proxy HLS : sert manifestes et segments depuis notre domaine.
+
+Voir services/hls_proxy.py pour le pourquoi (contournement de l'anti-hotlink
+par Referer et suppression de toute iframe publicitaire).
+"""
+from __future__ import annotations
+
+import logging
+
+import httpx
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+
+from services import hls_proxy as hp
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+TIMEOUT = httpx.Timeout(connect=6.0, read=20.0, write=20.0, pool=6.0)
+_CHUNK = 64 * 1024
+
+
+@router.get("/hls/{token}/{signature}")
+async def hls_proxy(token: str, signature: str):
+    """Relaie un manifeste ou un segment HLS en forçant le bon Referer."""
+    if not hp.verify_path(token, signature):
+        return Response("Signature invalide", status_code=403)
+
+    upstream_url = hp.decode_url(token)
+    if upstream_url is None:
+        return Response("URL refusée", status_code=403)
+
+    try:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT) as client:
+            # Redirections suivies à la main, revalidées à chaque saut.
+            for _ in range(4):
+                upstream = await client.get(upstream_url, headers=hp.upstream_headers(upstream_url))
+                if upstream.status_code not in (301, 302, 303, 307, 308):
+                    break
+                location = upstream.headers.get("location", "")
+                nxt = str(httpx.URL(upstream_url).join(location)) if location else ""
+                if not hp.sanitize_upstream(nxt):
+                    logger.info("hls_proxy redirection refusée: %s", nxt[:120])
+                    return Response("Redirection refusée", status_code=502)
+                upstream_url = nxt
+    except httpx.HTTPError as exc:
+        logger.warning("hls_proxy amont KO %s : %s", upstream_url[:100], exc)
+        return Response("Source indisponible", status_code=502)
+
+    if upstream.status_code >= 400:
+        return Response("Source indisponible", status_code=502)
+
+    body = upstream.content
+    content_type = upstream.headers.get("content-type", "application/octet-stream")
+
+    if hp.is_playlist(content_type, upstream_url, body):
+        if len(body) > hp.MAX_PLAYLIST_BYTES:
+            return Response("Manifeste trop volumineux", status_code=502)
+        rewritten = hp.rewrite_playlist(body.decode("utf-8", "replace"), upstream_url)
+        return Response(
+            content=rewritten,
+            media_type="application/vnd.apple.mpegurl",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Robots-Tag": "noindex, nofollow",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
+
+    # Segment vidéo/audio : on streame sans bufferiser.
+    return StreamingResponse(
+        iter([body]),
+        media_type=content_type,
+        headers={
+            "Cache-Control": "public, max-age=300",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Access-Control-Allow-Origin": "*",
+        },
+    )
