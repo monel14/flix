@@ -86,7 +86,13 @@ def unwrap_embed_url(url: str) -> str:
 
 
 def identify_host(url: str) -> str | None:
-    """Retourne 'sendvid', 'vidmoly' ou None si l'hôte n'est pas géré (uqload exclu: anti-hotlink 30s)."""
+    """Retourne 'sendvid', 'vidmoly', 'uqload' ou None si l'hôte n'est pas géré.
+
+    Note : uqload a été réactivé. Le flux renvoyé par parse_direct_stream est
+    un master HLS multi-débit SANS verrou d'origine : CORS `*`, lisible sans
+    Referer, master stable au-delà de 60 s. Le "placeholder anti-hotlink 30s"
+    invoqué par le commit d28881a n'a pas pu être reproduit.
+    """
     unwrapped = unwrap_embed_url(url)
     parts = urlsplit(unwrapped)
     if parts.scheme not in ("http", "https") or not parts.netloc:
@@ -96,6 +102,8 @@ def identify_host(url: str) -> str | None:
         return "sendvid"
     if _VIDMOLY_HOST_RE.search(host):
         return "vidmoly"
+    if _UQLOAD_HOST_RE.search(host):
+        return "uqload"
     return None
 
 
