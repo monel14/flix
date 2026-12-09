@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import PlainTextResponse
 from routes.api_v1 import router
+from routes.hls_proxy import router as hls_router
 from cache import cache
 from services.image_proxy import UnsafeImageURL, validate_url, fetch_image
 from scraper.coflix_client import SOURCE_URL as COFLIX_SOURCE_URL, close_coflix_client
@@ -111,3 +112,7 @@ async def image_proxy(url: str = Query(...)):
 
 
 app.include_router(router)
+# Proxy HLS : les flux directs (uqload/vidzy) exigent un Referer de
+# l'hébergeur que le navigateur ne peut pas fournir. Ce routeur forge cet
+# en-tête côté serveur et sert manifestes/segments depuis notre domaine.
+app.include_router(hls_router)

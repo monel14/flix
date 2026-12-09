@@ -15,7 +15,29 @@ VOIRANIME_SOURCE_URL=https://voiranime.cx
 - Générer la clé avec `python -c "import secrets; print(secrets.token_urlsafe(32))"` dans un environnement privé. Ne pas la committer.
 - Aucune clé configurée : l'API répond 503 et ne contacte aucune source.
 - Clé envoyée dans `X-API-Key`, jamais dans l'URL, le JavaScript public ou les liens d'images.
-- `NOKATV_API_PUBLIC_URL` est l'origine HTTPS publique de l'application FastAPI, pas celle du frontend s'il est déplacé. Les images sont rendues absolues sur cette origine. Sans configuration, l'origine de la requête est utilisée ; en production, configurer explicitement cette variable et des hôtes autorisés au niveau hébergement.
+- `NOKATV_API_PUBLIC_URL` est l'origine HTTPS publique de l'application FastAPI, pas celle du frontend s'il est déplacé.
+- **Le proxy de lecture `/hls/` suit la même règle** : les URLs de `servers[].url` sont rendues absolues sur `NOKATV_API_PUBLIC_URL` (repli : `SITE_URL`, puis `https://nokatv.xyz`). C'est indispensable quand le frontend PHP est hébergé ailleurs (InfinityFree par exemple) : une URL bâtie sur le domaine du frontend pointerait vers un serveur qui ne peut ni relayer le flux ni produire la signature HMAC.
+- Le proxy répond aux requêtes cross-origin (`Access-Control-Allow-Origin: *`, preflight `OPTIONS`) : le lecteur du frontend peut donc rester sur son propre domaine. L'accès est protégé par la signature HMAC du chemin, pas par un cookie ; ne pas retirer `HLS_PROXY_SECRET` du serveur, qui durcit cette signature.
+- `/api/v1/*` et `/hls/*` sont **exemptés de la redirection canonique** : le frontend les appelle en cross-origin, une 301 casserait l'appel et la lecture.
+
+### Répartition des domaines (déploiement actuel)
+
+| Rôle | Domaine | Variable |
+|---|---|---|
+| **API + proxy `/hls/`** | `noka-tv.xyz` | `NOKATV_API_PUBLIC_URL`, `SITE_URL` |
+| **Frontend PHP/Vue** | `nokatv.xyz` | `APP_URL` côté PHP, qui appelle l'API |
+| Copie de travail InfinityFree | `nokatv.rf.gd` | `APP_URL` selon l'instance |
+
+`SITE_URL` reste **le domaine de l'API**, pas celui du frontend : il sert à la fois de canonical SEO et de repli pour `NOKATV_API_PUBLIC_URL`. Les deux domaines diffèrent d'un seul caractère (`-`), c'est la principale source d'erreur de configuration.
+
+### Deux contrats de champs dans `prepare_servers`
+
+| Champ | Lecteur | Forme |
+|---|---|---|
+| `url`, `type` | API v1 → frontend PHP/Vue | URL **absolue** sur `NOKATV_API_PUBLIC_URL` |
+| `player_src`, `is_direct` | routes HTML → templates Jinja (`data-src`) | chemin **relatif** `/hls/...` |
+
+Ne pas unifier les deux : le template lit `data-src` depuis le domaine qui sert l'API, alors que le frontend peut être sur un autre hôte. Les images sont rendues absolues sur cette origine. Sans configuration, l'origine de la requête est utilisée ; en production, configurer explicitement cette variable et des hôtes autorisés au niveau hébergement.
 - Conserver les paramètres `.env` existants et éviter les définitions contradictoires. Redémarrer Passenger après installation/configuration.
 
 ## Routes animés conservées

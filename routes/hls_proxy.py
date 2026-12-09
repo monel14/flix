@@ -8,8 +8,8 @@ from __future__ import annotations
 import logging
 
 import httpx
-from fastapi import APIRouter
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi import APIRouter, Request
+from fastapi.responses import Response, StreamingResponse
 
 from services import hls_proxy as hp
 
@@ -19,16 +19,40 @@ router = APIRouter()
 TIMEOUT = httpx.Timeout(connect=6.0, read=20.0, write=20.0, pool=6.0)
 _CHUNK = 64 * 1024
 
+# En-têtes communs aux manifestes, segments et erreurs. Le joker couvre le cas
+# du frontend déplacé (InfinityFree) sans avoir à énumérer les hôtes : l'accès
+# est protégé par la signature HMAC du chemin, pas par un cookie de session.
+_CORS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "Access-Control-Allow-Headers": "Range, Content-Type",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+}
 
-@router.get("/hls/{token}/{signature}")
-async def hls_proxy(token: str, signature: str):
-    """Relaie un manifeste ou un segment HLS en forçant le bon Referer."""
+
+def _cors_headers() -> dict:
+    return dict(_CORS)
+
+
+@router.api_route("/hls/{token}/{signature}", methods=["GET", "HEAD", "OPTIONS"])
+async def hls_proxy(token: str, signature: str, request: Request):
+    """Relaie un manifeste ou un segment HLS en forçant le bon Referer.
+
+    Le frontend peut vivre sur un autre domaine que cette API : hls.js charge
+    alors le manifeste en XHR cross-origin, ce qui exige un en-tête CORS et
+    une réponse au preflight. Les quatre segments suivants ne demandent pas de
+    préflight, mais `OPTIONS` doit tout de même être accepté par le routeur.
+    """
+    # Preflight : la signature n'est pas encore vérifiable (pas de corps).
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=_cors_headers())
+
     if not hp.verify_path(token, signature):
-        return Response("Signature invalide", status_code=403)
+        return Response("Signature invalide", status_code=403, headers=_cors_headers())
 
     upstream_url = hp.decode_url(token)
     if upstream_url is None:
-        return Response("URL refusée", status_code=403)
+        return Response("URL refusée", status_code=403, headers=_cors_headers())
 
     try:
         async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT) as client:
@@ -41,21 +65,21 @@ async def hls_proxy(token: str, signature: str):
                 nxt = str(httpx.URL(upstream_url).join(location)) if location else ""
                 if not hp.sanitize_upstream(nxt):
                     logger.info("hls_proxy redirection refusée: %s", nxt[:120])
-                    return Response("Redirection refusée", status_code=502)
+                    return Response("Redirection refusée", status_code=502, headers=_cors_headers())
                 upstream_url = nxt
     except httpx.HTTPError as exc:
         logger.warning("hls_proxy amont KO %s : %s", upstream_url[:100], exc)
-        return Response("Source indisponible", status_code=502)
+        return Response("Source indisponible", status_code=502, headers=_cors_headers())
 
     if upstream.status_code >= 400:
-        return Response("Source indisponible", status_code=502)
+        return Response("Source indisponible", status_code=502, headers=_cors_headers())
 
     body = upstream.content
     content_type = upstream.headers.get("content-type", "application/octet-stream")
 
     if hp.is_playlist(content_type, upstream_url, body):
         if len(body) > hp.MAX_PLAYLIST_BYTES:
-            return Response("Manifeste trop volumineux", status_code=502)
+            return Response("Manifeste trop volumineux", status_code=502, headers=_cors_headers())
         rewritten = hp.rewrite_playlist(body.decode("utf-8", "replace"), upstream_url)
         return Response(
             content=rewritten,
@@ -63,7 +87,7 @@ async def hls_proxy(token: str, signature: str):
             headers={
                 "Cache-Control": "no-store",
                 "X-Robots-Tag": "noindex, nofollow",
-                "Access-Control-Allow-Origin": "*",
+                **_CORS,
             },
         )
 
@@ -74,6 +98,6 @@ async def hls_proxy(token: str, signature: str):
         headers={
             "Cache-Control": "public, max-age=300",
             "X-Robots-Tag": "noindex, nofollow",
-            "Access-Control-Allow-Origin": "*",
+            **_CORS,
         },
     )

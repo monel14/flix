@@ -1,25 +1,38 @@
 """Préparation des liens de lecture : proxification des flux directs.
 
-Problème résolu
----------------
-Un lien `.m3u8` ne peut pas être mis dans une `<iframe>` : le navigateur ne
-sait pas lire une playlist en navigation, il la télécharge (d'où le popup
-« Télécharger ce fichier Vidéo »). Et même lu par `hls.js`, le CDN refuse la
-requête si le Referer est étranger (anti-hotlink uqload → page premium).
+Deux lecteurs consomment ces liens :
 
-On distingue donc deux familles de serveurs :
+* le **frontend Vue/PHP** (`frontend/`), via `GET /api/v1/playback/...`. Il lit
+  les champs `url` et `type` (`frontend/public/index.php` exige une URL absolue
+  valide, `app.ts` cherche le préfixe `/hls/`).
+* les **routes HTML Jinja** (`routes/player.py`, `anime.py`, `drama.py` via
+  `services/player_media.py`), qui lisent `player_src` et `is_direct`.
 
-* flux direct (`type` = hls / mp4) → on pointe la balise `<video>` du site,
-  via le proxy de notre domaine (`/hls/<token>/<sig>`) qui forge le Referer.
-* embed (ifrare d'un hébergeur) → comportement historique inchangé.
+`prepare_servers` renseigne donc les deux jeux de champs : les templates
+continuent de fonctionner sans modification, et l'API sert au frontend une URL
+directement exploitable par sa balise `<video>`.
 
-Le helper ne modifie que les serveurs directs reconnus par `identify_host()`.
-Tout le reste est renvoyé tel quel : aucune régression possible sur les
-serveurs non supportés (Vidzy, VOE, Dood, Streamtape…).
+Deux problèmes réglés ici
+-------------------------
+1. **Anti-hotlink.** Un flux uqload extrait porte une URL CDN qui exige un
+   Referer uqload. Le navigateur d'un visiteur envoie forcément un référent
+   étranger (la page elle-même), donc le CDN renvoie 302 vers une playlist
+   leurre. On remplace ces URLs par `/hls/<token>/<sig>` : c'est notre serveur
+   qui parle au CDN avec le bon Referer.
+
+2. **Filtre du frontend.** `app.ts` écarte toute source dont l'origine est
+   celle de la page (`u.origin !== location.origin`) et rejette ce que
+   `new URL()` ne sait pas parser. Une URL relative `/hls/...` serait donc
+   supprimée deux fois. On émet des URLs **absolues** vers notre domaine.
+
+Aucun autre serveur n'est touché : les embeds (Vidzy, VOE, Dood…) restent
+strictement inchangés.
 """
 from __future__ import annotations
 
 import logging
+import os
+from urllib.parse import urlsplit
 
 from services.hls_proxy import host_family, proxy_path
 from services.player_policy import detect_stream_type
@@ -30,43 +43,111 @@ logger = logging.getLogger(__name__)
 DIRECT_TYPES = ("hls", "mp4")
 
 
+def api_origin() -> str:
+    """Origine publique de l'API, qui sert aussi le proxy `/hls/`.
+
+    Utilise `NOKATV_API_PUBLIC_URL`, la même variable que `routes/api_v1.py`
+    emploie pour les affiches : la documentation la définit comme l'origine de
+    l'application FastAPI, « pas celle du frontend s'il est déplacé ». C'est
+    décisif ici, le frontend vit sur un hébergement distinct (InfinityFree) :
+    une URL bâtie sur `SITE_URL` pointerait vers l'hébergeur PHP, qui ne sait
+    pas relayer le flux et n'a pas la clé HMAC.
+    """
+    configured = (
+        os.getenv("NOKATV_API_PUBLIC_URL")
+        or os.getenv("SITE_URL")
+        or "https://nokatv.xyz"
+    )
+    return configured.rstrip("/")
+
+
+def _hostname(url: str) -> str:
+    try:
+        return urlsplit(url).hostname or ""
+    except ValueError:
+        return ""
+
+
 def is_direct(server: dict) -> bool:
     """Vrai si le serveur pointe un flux lisible par <video> (pas une iframe)."""
-    link = server.get("server_link") or server.get("url") or ""
+    link = server.get("url") or server.get("server_link") or ""
     if not link.startswith(("http://", "https://")):
         return False
-    kind = detect_stream_type(link, server.get("server_type") or server.get("type") or "")
-    return kind in DIRECT_TYPES
+    declared = server.get("type") or server.get("server_type") or ""
+    return detect_stream_type(link, declared) in DIRECT_TYPES
+
+
+def absolute(src: str) -> str:
+    """Rend absolue une URL de notre propre domaine."""
+    if src.startswith(("/", "")) and not src.startswith("//") and not src.startswith("http"):
+        return api_origin() + src
+    return src
+
+
+def proxy_target(server: dict) -> str | None:
+    """Chemin `/hls/...` si le flux est derrière un anti-hotlink connu, sinon None.
+
+    Le chemin est **relatif**, comme l'attendent les routes HTML qui le lisent
+    depuis `data-src` sur le domaine de l'API. L'API v1, elle, le rend absolu :
+    son frontend peut vivre sur un autre domaine.
+    """
+    link = server.get("url") or server.get("server_link") or ""
+    declared = server.get("type") or server.get("server_type") or ""
+    if detect_stream_type(link, declared) not in DIRECT_TYPES:
+        return None
+    target = unwrap_embed_url(link)
+    family = host_family(_hostname(target))
+    if family == "uqload" or (family == "vidzy" and "/hls2/" in target):
+        return proxy_path(link)
+    return None
+
+
+def playback_url(server: dict) -> tuple[str, str]:
+    """Retourne (url absolue à servir, type) pour le frontend de l'API.
+
+    * flux direct derrière un anti-hotlink connu → URL absolue `/hls/...`
+    * flux direct sur CDN ouvert               → URL d'origine, inchangée
+    * embed                                    → URL d'origine, inchangée
+    """
+    link = server.get("url") or server.get("server_link") or ""
+    declared = server.get("type") or server.get("server_type") or ""
+    kind = detect_stream_type(link, declared)
+
+    if kind not in DIRECT_TYPES:
+        return link, declared or "embed"
+
+    proxied = proxy_target(server)
+    return (absolute(proxied), kind) if proxied else (link, kind)
 
 
 def prepare_servers(servers: list) -> list:
-    """Ajoute `player_src` et `is_direct` à chaque serveur, sans muter l'entrée.
+    """Renseigne `url`/`type` (API) et `player_src`/`is_direct` (Jinja).
 
-    * `is_direct`   : le template choisit <video> (True) ou <iframe> (False).
-    * `player_src`  : URL réellement consommée par le lecteur. Pour un flux
-      direct dont le CDN est derrière un anti-hotlink connu, c'est une URL
-      proxifiée signée ; sinon on garde l'URL d'origine.
+    Ne mute jamais l'entrée. Les deux contrats sont écrits ensemble pour que
+    le frontend Vue et les routes HTML lisent la même source de vérité.
     """
     prepared: list = []
     for server in servers:
         item = dict(server)
-        link = item.get("server_link") or item.get("url") or ""
-        direct = is_direct(item)
+        # Lire l'URL d'origine AVANT toute réécriture : proxy_target analyse
+        # l'hôte amont (uqload/vidzy), qu'une URL déjà proxifiée masquerait.
+        proxied = proxy_target(item)
+        url, kind = playback_url(item)
+        direct = kind in DIRECT_TYPES and is_direct(item)
 
-        if direct:
-            # Flux déjà extrait d'un hébergeur supporté : on proxifie pour
-            # forger le Referer. Sinon (CDN ouvert) on sert l'URL telle quelle.
-            target = unwrap_embed_url(link)
-            family = host_family(_hostname(target))
-            if family == "uqload" or (family == "vidzy" and "/hls2/" in target):
-                item["player_src"] = proxy_path(link)
-            else:
-                item["player_src"] = link
-            item["server_type"] = "hls" if detect_stream_type(link) == "hls" else "mp4"
-        else:
-            item["player_src"] = link
+        # Contrat de l'API v1 (frontend PHP/Vue) : URL absolue.
+        item["url"] = url
+        item["type"] = kind
 
+        # Contrat des routes HTML (templates Jinja) : chemin relatif, consommé
+        # par `data-src` depuis le domaine qui sert l'API.
+        item["player_src"] = proxied or url
         item["is_direct"] = direct
+        if direct:
+            item["server_type"] = kind
+        elif not item.get("server_type"):
+            item["server_type"] = kind
+
         prepared.append(item)
 
     return prepared
@@ -77,16 +158,7 @@ def direct_count(servers: list) -> int:
     return sum(1 for s in servers if is_direct(s))
 
 
-def _hostname(url: str) -> str:
-    from urllib.parse import urlsplit
-
-    try:
-        return urlsplit(url).hostname or ""
-    except ValueError:
-        return ""
-
-
 def should_enrich(server: dict) -> bool:
     """Vrai si l'embed peut être converti en flux direct par l'extracteur."""
-    link = server.get("server_link") or server.get("url") or ""
+    link = server.get("url") or server.get("server_link") or ""
     return identify_host(link) is not None

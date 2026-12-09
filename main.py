@@ -718,8 +718,19 @@ async def canonical_domain_redirect(request: Request, call_next):
     ):
         return Response(status_code=404)
 
-    # Ne pas interférer avec image-proxy et fichiers statiques
-    if path.startswith("/static/") or path.startswith("/api/image-proxy") or path == "/sw.js":
+    # Ne pas interférer avec image-proxy, fichiers statiques et proxy HLS.
+    # /hls/ sert des manifestes et des segments de plusieurs centaines de Ko :
+    # une redirection 301 y casserait la lecture et gaspillerait la bande
+    # passante. La signature HMAC du chemin protège déjà la ressource.
+    if (path.startswith("/static/") or path.startswith("/api/image-proxy")
+            or path.startswith("/hls/") or path == "/sw.js"):
+        return await call_next(request)
+
+    # L'API v1 est consommée par un frontend hébergé sur un AUTRE domaine
+    # (nokatv.xyz) : elle doit répondre sur l'origine qui la sert réellement
+    # (noka-tv.xyz), sans redirection canonique vers le domaine du frontend.
+    # L'authentification y est une X-API-Key, elle ne dépend pas de l'hôte.
+    if path.startswith("/api/v1"):
         return await call_next(request)
 
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
