@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 _SENDVID_HOST_RE = re.compile(r"(?:^|\.)sendvid\.com$", re.IGNORECASE)
 _VIDMOLY_HOST_RE = re.compile(r"(?:^|\.)vidmoly\.[a-z]{2,6}$", re.IGNORECASE)
 _UQLOAD_HOST_RE = re.compile(r"(?:^|\.)uqload\.[a-z]{2,6}$", re.IGNORECASE)
+# voembed (et ses miroirs *.vmptp.online) sert un master HLS en clair dans le
+# HTML de l'embed, avec CORS `*` et sans verrou d'origine : aucun proxy requis.
+_VOEMBED_HOST_RE = re.compile(r"(?:^|\.)voembed\.[a-z]{2,6}$", re.IGNORECASE)
 
 _SENDVID_PATTERNS = (
     re.compile(r'<source\b[^>]*\bsrc=["\'](https?://[^"\']+\.mp4[^"\']*)["\']', re.IGNORECASE),
@@ -30,6 +33,12 @@ _UQLOAD_PATTERNS = (
     re.compile(r'sources\s*:\s*\[\s*(?:\{\s*file\s*:\s*)?["\'](https?://[^"\']+\.(?:m3u8|mp4)[^"\']*)["\']', re.IGNORECASE),
     re.compile(r'file\s*:\s*["\'](https?://[^"\']+\.(?:m3u8|mp4)[^"\']*)["\']', re.IGNORECASE),
     re.compile(r'(https?://[^\s"\'<>]+/(?:v\.mp4|master\.m3u8)[^\s"\'<>]*)', re.IGNORECASE),
+)
+_VOEMBED_PATTERNS = (
+    # master multi-débit directement dans le HTML de l'embed
+    re.compile(r'["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
+    # certaines pages imbriquent l'URL dans une chaîne échappée
+    re.compile(r'(https?://[^\s"\'<>\\]+\.m3u8[^\s"\'<>\\]*)', re.IGNORECASE),
 )
 _PACKED_RE = re.compile(
     r"\}\('((?:\\'|[^'])+)',\s*(\d+),\s*(\d+),\s*'([^']+)'\.split\('\|'\)",
@@ -104,6 +113,8 @@ def identify_host(url: str) -> str | None:
         return "vidmoly"
     if _UQLOAD_HOST_RE.search(host):
         return "uqload"
+    if _VOEMBED_HOST_RE.search(host):
+        return "voembed"
     return None
 
 
@@ -119,6 +130,8 @@ def parse_direct_stream(host_kind: str, html: str) -> tuple[str, str] | None:
         patterns, default_type = _VIDMOLY_PATTERNS, "hls"
     elif host_kind == "uqload":
         patterns, default_type = _UQLOAD_PATTERNS, "mp4"
+    elif host_kind == "voembed":
+        patterns, default_type = _VOEMBED_PATTERNS, "hls"
     else:
         return None
 
@@ -187,7 +200,7 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
     if not by_idx:
         return servers
 
-    _host_priority = {"vidmoly": 0, "uqload": 1, "sendvid": 2}
+    _host_priority = {"voembed": 0, "vidmoly": 1, "uqload": 2, "sendvid": 3}
     direct_items: list[tuple[int, dict]] = []
     embed_items: list[dict] = []
     seen_urls: set[str] = set()
