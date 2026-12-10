@@ -40,6 +40,10 @@ _VOEMBED_PATTERNS = (
     # certaines pages imbriquent l'URL dans une chaîne échappée
     re.compile(r'(https?://[^\s"\'<>\\]+\.m3u8[^\s"\'<>\\]*)', re.IGNORECASE),
 )
+# Sonde de disponibilité : autant de serveurs CDN en panne que de serveurs sains.
+# On ne sert un flux direct qu'après avoir touché le premier octet d'un segment.
+_PROBE_TIMEOUT = 5.0
+_PROBE_RANGE = "bytes=0-1023"
 _PACKED_RE = re.compile(
     r"\}\('((?:\\'|[^'])+)',\s*(\d+),\s*(\d+),\s*'([^']+)'\.split\('\|'\)",
     re.DOTALL,
@@ -147,6 +151,54 @@ def parse_direct_stream(host_kind: str, html: str) -> tuple[str, str] | None:
     return None
 
 
+async def _probe_stream(stream_url: str, stream_type: str, client: httpx.AsyncClient) -> bool:
+    """Vrai si le flux répond réellement (segment joignable), faux sinon.
+
+    Extrait du seul manifeste n'est pas une preuve : certains nœuds CDN
+    renvoient 403 alors que l'URL a bien été extraite. On demande 1 Ko du
+    premier segment (`Range`), ce qui autorise un 206 sans coût notable.
+    """
+
+    async def _ok(url: str, headers: dict) -> httpx.Response | None:
+        try:
+            resp = await client.get(url, headers=headers)
+        except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError):
+            return None
+        return resp if resp.status_code in (200, 206) else None
+
+    if stream_type != "hls":
+        return await _ok(stream_url, {**_HEADERS, "Range": _PROBE_RANGE}) is not None
+
+    master = await _ok(stream_url, dict(_HEADERS))
+    if master is None:
+        return False
+    try:
+        variant = _first_uri(master.text, stream_url)
+        if variant is None:
+            return False
+        playlist = await _ok(variant, dict(_HEADERS))
+        if playlist is None:
+            return False
+        segment = _first_uri(playlist.text, variant)
+        if segment is None:
+            return False
+        return await _ok(segment, {**_HEADERS, "Range": _PROBE_RANGE}) is not None
+    except Exception:
+        logger.debug("Sonde de flux échouée pour %s", stream_url, exc_info=True)
+        return False
+
+
+def _first_uri(playlist: str, base: str) -> str | None:
+    """Première URI non commentée d'un manifeste, résolue en absolu."""
+    from urllib.parse import urljoin
+
+    for line in playlist.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            return urljoin(base, stripped)
+    return None
+
+
 async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None = None) -> tuple[str, str] | None:
     """Récupère l'URL directe (.mp4/.m3u8) pour Sendvid, Vidmoly ou Uqload, ou None."""
     target_url = unwrap_embed_url(embed_url)
@@ -176,7 +228,26 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
         logger.debug("Extraction directe échouée pour %s", embed_url, exc_info=True)
         return None
 
-    return parse_direct_stream(host_kind, html or "")
+    parsed = parse_direct_stream(host_kind, html or "")
+    if parsed is None:
+        return None
+
+    # Dernier verrou : le flux doit répondre maintenant, pas seulement exister.
+    stream_url, stream_type = parsed
+    try:
+        probe_client = client or httpx.AsyncClient(
+            timeout=_PROBE_TIMEOUT, follow_redirects=True
+        )
+        try:
+            ok = await asyncio.wait_for(
+                _probe_stream(stream_url, stream_type, probe_client), timeout=_PROBE_TIMEOUT
+            )
+        finally:
+            if client is None and hasattr(probe_client, "aclose"):
+                await probe_client.aclose()
+    except Exception:
+        return None
+    return parsed if ok else None
 
 
 async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:

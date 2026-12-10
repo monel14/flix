@@ -99,6 +99,11 @@ def proxy_target(server: dict) -> str | None:
     family = host_family(_hostname(target))
     if family == "uqload" or (family == "vidzy" and "/hls2/" in target):
         return proxy_path(link)
+    # voembed : le CDN verrouille les segments sur l'IP qui a forgé le jeton.
+    # L'extracteur forge depuis le serveur, donc le navigateur doit repasser
+    # par nous — sinon 403. On proxifie dès que le flux est extrait.
+    if family == "voembed":
+        return proxy_path(link)
     return None
 
 

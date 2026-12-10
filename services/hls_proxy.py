@@ -47,12 +47,17 @@ from urllib.parse import quote, urlsplit
 _ALLOWED_PATTERNS = (
     re.compile(r"^(?:[a-z0-9-]+\.)*uqload\.[a-z]{2,6}$", re.IGNORECASE),
     re.compile(r"^(?:[a-z0-9-]+\.)*vidzy\.[a-z]{2,6}$", re.IGNORECASE),
+    # voembed.net : page d'embed. Le flux vit sur son CDN (vmpx/vmptp.online),
+    # dont les segments sont verrouillés sur l'IP qui a forgé le jeton.
+    re.compile(r"^(?:[a-z0-9-]+\.)*voembed\.[a-z]{2,6}$", re.IGNORECASE),
+    re.compile(r"^(?:[a-z0-9-]+\.)*(?:vmpx|vmptp)\.online$", re.IGNORECASE),
 )
 
 # Referer à forger, par famille d'hôte : c'est tout le secret du contournement.
 _REFERERS = {
     "uqload": "https://uqload.vc/",
     "vidzy": "https://vidzy.org/",
+    "voembed": "https://voembed.net/",
 }
 
 MAX_PLAYLIST_BYTES = 4 * 1024 * 1024
@@ -77,12 +82,14 @@ def allowed_host(hostname: str) -> bool:
 
 
 def host_family(hostname: str) -> str:
-    """'uqload' ou 'vidzy' — détermine le Referer à forger."""
+    """Famille d'hôte ('uqload', 'vidzy', 'voembed') — détermine le Referer."""
     host = (hostname or "").lower()
     if "uqload" in host:
         return "uqload"
     if "vidzy" in host:
         return "vidzy"
+    if "voembed" in host or ".vmpx.online" in host or ".vmptp.online" in host:
+        return "voembed"
     return ""
 
 
