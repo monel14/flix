@@ -1,4 +1,64 @@
 import {createApp,h,ref,onMounted,onBeforeUnmount,nextTick} from 'vue';
+/* feuille du lecteur maison : injectée une seule fois, aucun fichier CSS à déployer */
+const NK_CSS=`.nk-wrap{position:absolute;inset:0;background:#000;overflow:hidden}
+.nk-wrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.nk-ctl{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:44px 14px 10px;
+ background:linear-gradient(180deg,transparent,rgba(4,5,7,.92) 62%);
+ transition:opacity .3s,transform .3s}
+.nk-wrap.nk-masque .nk-ctl{opacity:0;transform:translateY(6px);pointer-events:none}
+.nk-wrap.nk-masque{cursor:none}
+.nk-tl{position:relative;height:16px;display:flex;align-items:center;cursor:pointer;margin-bottom:2px}
+.nk-track{position:relative;width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+.nk-buf{position:absolute;left:0;top:0;height:100%;border-radius:2px;background:rgba(255,255,255,.32);transition:width .35s}
+.nk-fill{position:absolute;left:0;top:0;height:100%;border-radius:2px;background:#f97316}
+.nk-knob{position:absolute;top:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;
+ transform:translateY(-50%) scale(.7);transition:transform .15s;box-shadow:0 1px 6px rgba(0,0,0,.5)}
+.nk-tl:hover .nk-knob{transform:translateY(-50%) scale(1)}
+.nk-row{display:flex;align-items:center;gap:4px;color:#fff}
+.sp{flex:1}  /* réutilise la classe .sp déjà présente côté site */
+.nk-b{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff;
+ background:none;border:none;cursor:pointer;transition:background .15s,transform .12s;flex:none}
+.nk-b:hover{background:rgba(255,255,255,.1)}
+.nk-b:active{transform:scale(.92)}
+.nk-b svg{width:19px;height:19px;fill:currentColor;pointer-events:none}
+.nk-b.nk-txt{width:auto;padding:0 8px;font:700 11px/1 system-ui,sans-serif;gap:5px;letter-spacing:.02em}
+.nk-tm{font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0 6px;white-space:nowrap}
+.nk-tm b{font-weight:800}
+.nk-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:11px;
+ background:rgba(255,255,255,.09);font:600 10.5px/1 system-ui,sans-serif;white-space:nowrap}
+.nk-chip i{width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 7px #22c55e}
+.nk-menu{position:absolute;right:12px;bottom:64px;z-index:9;min-width:210px;padding:6px;display:none;
+ border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(13,16,21,.97);
+ backdrop-filter:blur(12px);box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.nk-menu.nk-ouvert{display:block}
+.nk-menu .nk-mh{padding:7px 11px 6px;font:700 9.5px/1 system-ui,sans-serif;letter-spacing:.1em;
+ text-transform:uppercase;color:#6b7683;border-bottom:1px solid rgba(255,255,255,.06);margin-bottom:4px}
+.nk-opt{display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border-radius:8px;
+ border:none;background:none;cursor:pointer;color:#dfe4ea;font:650 12.5px/1 system-ui,sans-serif;text-align:left}
+.nk-opt:hover{background:rgba(255,255,255,.07)}
+.nk-opt em{margin-left:auto;font-style:normal;font-weight:500;font-size:10.5px;color:#7b8794}
+.nk-opt .nk-v{width:8px;color:#f97316;font-weight:800;opacity:0}
+.nk-opt[aria-checked="true"]{color:#fff}
+.nk-opt[aria-checked="true"] .nk-v{opacity:1}
+.nk-opt[aria-checked="true"]{background:rgba(249,115,22,.1)}
+.nk-reprendre{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:6;
+ display:flex;flex-direction:column;gap:2px;align-items:center;padding:10px 20px;
+ border:1px solid rgba(255,255,255,.13);border-radius:14px;background:rgba(12,14,18,.88);
+ color:#f2f4f7;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(10px)}
+.nk-reprendre b{color:#fb923c}
+.nk-reprendre small{font-weight:400;font-size:11px;opacity:.55}
+.nk-reprendre:hover{background:rgba(24,28,35,.95)}
+.nk-saut-arriere video{animation:nk-recul .22s ease-out}
+.nk-saut-avant video{animation:nk-avance .22s ease-out}
+@keyframes nk-recul{from{transform:translateX(-6px)}to{transform:translateX(0)}}
+@keyframes nk-avance{from{transform:translateX(6px)}to{transform:translateX(0)}}
+@media (max-width:520px){
+ .nk-tm{font-size:11px;margin:0 3px}
+ .nk-chip{display:none}
+ .nk-b{width:30px;height:30px}
+}`;
+if(typeof document!=='undefined'&&!document.getElementById('nk-player-css')){const st=document.createElement('style');st.id='nk-player-css';st.textContent=NK_CSS;document.head.append(st);}
+
 type Kind='movie'|'series'|'anime'|'drama';
 interface Item {slug:string;title:string;type:Kind;source:string;image_url:string;href?:string}
 interface Saved {slug:string;title:string;type:Kind;source:string;image:string}
@@ -50,11 +110,259 @@ if(saved)createApp({setup(){
  ]))):h('div',{style:'text-align:center;padding:60px 20px;color:var(--text-muted)'},[h('i',{class:'fas fa-bookmark',style:'font-size:3.5rem;margin-bottom:16px;opacity:.3'}),h('h2',{style:'font-size:1.2rem;font-weight:700;color:#fff;margin-bottom:8px'},'Votre liste est vide'),h('p',{style:'font-size:.92rem;max-width:440px;margin:0 auto 24px;line-height:1.6'},"Ajoutez des films, séries, K-Dramas ou animés à votre liste en cliquant sur le bouton « + Ma Liste » sur la fiche d’un titre."),h('a',{href:'/',class:'btn-cta btn-cta--primary'},[h('i',{class:'fas fa-compass'}),' Découvrir des titres'])])];};
 }}).mount(saved);
 interface Server {name:string;url:string;type:string;version:string}
+
+/* ------------------------------------------------------------------ LE LECTEUR MAISON
+   Remplace `<video controls>` : la barre, le menu qualité et la reprise sont à nous.
+   hls.js reste seul responsable du flux ; nous, on dessine. */
+const NK_SAUT = 10;          // secondes
+const NK_REPRISE_MIN = 15;   // sous 15 s on ne propose rien
+const NK_REPRISE_FIN = 45;   // à moins de 45 s de la fin, le média est « fini »
+
+const mmss = (sec: number): string => {
+  if (!isFinite(sec) || sec < 0) return '0:00';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(s).padStart(2, '0');
+};
+
+/* Icônes : SVG inline, aucune police d'icônes requise. */
+const IC = {
+  play: 'M8 5.5v13l11-6.5z',
+  pause: 'M7 5h4v14H7zm6 0h4v14h-4z',
+  bwd: 'M12.5 5V2L7 6.5 12.5 11V7.5A5.5 5.5 0 1 1 7 13h-2a7.5 7.5 0 1 0 7.5-8z',
+  fwd: 'M11.5 5V2L17 6.5 11.5 11V7.5A5.5 5.5 0 1 0 17 13h2a7.5 7.5 0 1 1-7.5-8z',
+  vol: 'M11 5 6 9H3v6h3l5 4V5z',
+  mute: 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5l4.5 7m0-7-4.5 7',
+  qual: 'M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z',
+  fs: 'M4 9V4h5v2H6v3H4zm16 0h-2V6h-3V4h5v5zM4 15h2v3h3v2H4v-5zm14 0h2v5h-5v-2h3v-3z',
+};
+
+/* vrais nœuds SVG : h() renvoie un VNode, illisible pour append() sur du DOM brut */
+function nkIcone(d: string): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+/* Le lecteur : état interne, pas de template. */
+function creerLecteur(cle: string, surErreur: () => void) {
+  const racine = document.createElement('div');
+  racine.className = 'nk-wrap';
+  let engine: any = null;
+
+  /* --- structure --- */
+  racine.innerHTML = `
+    <video playsinline preload="metadata"></video>
+    <div class="nk-ctl">
+      <div class="nk-tl" role="slider" aria-label="Position" tabindex="0">
+        <div class="nk-track"><div class="nk-buf"></div><div class="nk-fill"></div><div class="nk-knob"></div></div>
+      </div>
+      <div class="nk-row">
+        <button class="nk-b" data-act="bwd" aria-label="Reculer 10 secondes"></button>
+        <button class="nk-b" data-act="play" aria-label="Lecture"></button>
+        <button class="nk-b" data-act="fwd" aria-label="Avancer 10 secondes"></button>
+        <span class="nk-tm"><b data-tmo>0:00</b> / <span data-dur>0:00</span></span>
+        <span class="nk-chip"><i></i><span data-bw>—</span></span>
+        <span class="sp"></span>
+        <button class="nk-b" data-act="mute" aria-label="Son"></button>
+        <button class="nk-b nk-txt" data-act="qual" aria-label="Qualité"><span data-qlab>AUTO</span></button>
+        <button class="nk-b" data-act="fs" aria-label="Plein écran"></button>
+      </div>
+    </div>
+    <div class="nk-menu"><div class="nk-mh">Qualité</div><div class="nk-opts"></div></div>`;
+  const $ = <T extends HTMLElement = HTMLElement>(sel: string) => racine.querySelector(sel) as T;
+  const video = $<HTMLVideoElement>('video');
+  const btn = (a: string) => $<HTMLButtonElement>(`[data-act="${a}"]`);
+
+  btn('bwd').append(nkIcone(IC.bwd));
+  btn('fwd').append(nkIcone(IC.fwd));
+  btn('play').append(nkIcone(IC.play));
+  btn('mute').append(nkIcone(IC.vol));
+  btn('qual').prepend(nkIcone(IC.qual));
+  btn('fs').append(nkIcone(IC.fs));
+
+  /* --- barre --- */
+  const dessiner = () => {
+    const d = video.duration || 0, p = d ? (video.currentTime / d) * 100 : 0;
+    const fill = $('.nk-fill'), knob = $('.nk-knob');
+    fill.style.width = p + '%'; knob.style.left = p + '%';
+    $('[data-tmo]').textContent = mmss(video.currentTime);
+    let fin = 0;
+    try { if (video.buffered.length) fin = video.buffered.end(video.buffered.length - 1); } catch {}
+    $('.nk-buf').style.width = d ? (fin / d) * 100 + '%' : '0%';
+  };
+  video.addEventListener('timeupdate', dessiner);
+  video.addEventListener('progress', dessiner);
+  video.addEventListener('loadedmetadata', () => {
+    $('[data-dur]').textContent = mmss(video.duration);
+    proposerReprise();
+  });
+  video.addEventListener('play', () => btn('play').replaceChildren(nkIcone(IC.pause)));
+  video.addEventListener('pause', () => { btn('play').replaceChildren(nkIcone(IC.play)); memoriser(); });
+  video.addEventListener('ended', oublier);
+
+  $('.nk-tl').addEventListener('click', (e) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (video.duration) video.currentTime = ((e.clientX - r.left) / r.width) * video.duration;
+    dessiner();
+  });
+  $('.nk-tl').addEventListener('keydown', (e) => {
+    const k = (e as KeyboardEvent).key;
+    if (k === 'ArrowRight') { e.preventDefault(); sauter(NK_SAUT); }
+    if (k === 'ArrowLeft') { e.preventDefault(); sauter(-NK_SAUT); }
+  });
+
+  /* --- boutons --- */
+  const sauter = (delta: number) => {
+    if (!isFinite(video.duration)) return;
+    video.currentTime = Math.min(Math.max(video.currentTime + delta, 0), video.duration - 0.25);
+    dessiner(); memoriser();
+    racine.classList.remove('nk-saut-avant', 'nk-saut-arriere');
+    void racine.offsetWidth;
+    racine.classList.add(delta < 0 ? 'nk-saut-arriere' : 'nk-saut-avant');
+    setTimeout(() => racine.classList.remove('nk-saut-avant', 'nk-saut-arriere'), 240);
+  };
+  btn('bwd').onclick = () => sauter(-NK_SAUT);
+  btn('fwd').onclick = () => sauter(NK_SAUT);
+  btn('play').onclick = () => { video.paused ? void video.play().catch(() => {}) : video.pause(); };
+  btn('mute').onclick = () => {
+    video.muted = !video.muted;
+    btn('mute').replaceChildren(nkIcone(video.muted ? IC.mute : IC.vol));
+    btn('mute').setAttribute('aria-label', video.muted ? 'Rétablir le son' : 'Couper le son');
+    btn('mute').style.opacity = video.muted ? '.5' : '1';
+  };
+  btn('fs').onclick = () => {
+    const cadre = racine.closest('.theater-frame-box') as HTMLElement | null;
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void (cadre || racine).requestFullscreen?.();
+  };
+
+  /* --- menu qualité --- */
+  const menu = $('.nk-menu');
+  btn('qual').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('nk-ouvert'); };
+  menu.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => menu.classList.remove('nk-ouvert'));
+
+  function construireMenu() {
+    const opts = $('.nk-opts');
+    opts.replaceChildren();
+    const levels: any[] = (engine && engine.levels) || [];
+    const courant: number = engine ? engine.currentLevel : -1;
+    const entree = (label: string, sous: string, actif: boolean, action: () => void) => {
+      const b = document.createElement('button');
+      b.className = 'nk-opt'; b.setAttribute('aria-checked', String(actif));
+      b.innerHTML = `<span class="nk-v">✓</span><span>${label}</span><em>${sous}</em>`;
+      b.onclick = () => { action(); menu.classList.remove('nk-ouvert'); };
+      opts.append(b);
+    };
+    for (const n of levels) {
+      const kbps = Math.round((n.bitrate || 0) / 1000);
+      entree((n.height ? n.height + 'p' : n.name) || '—', kbps ? kbps + ' kbps' : '', courant === n.level,
+        () => { if (engine) engine.currentLevel = n.level; construireMenu(); });
+    }
+    entree('Automatique', 'selon débit', courant === -1, () => { if (engine) engine.currentLevel = -1; construireMenu(); });
+  }
+
+  /* --- reprise --- */
+  const cleStockage = 'nokatv.reprise.' + cle;
+  let memoire: { t: number; d: number } | null = null;
+  const lire = (): { t: number; d: number } | null => {
+    try { const b = localStorage.getItem(cleStockage); if (b) return JSON.parse(b); } catch {}
+    return memoire;
+  };
+  function memoriser() {
+    if (!isFinite(video.duration) || video.duration < 60 || video.currentTime < NK_REPRISE_MIN) return;
+    const etat = { t: Math.floor(video.currentTime), d: Math.floor(video.duration) };
+    memoire = etat;
+    try { localStorage.setItem(cleStockage, JSON.stringify(etat)); } catch {}
+  }
+  function oublier() { memoire = null; try { localStorage.removeItem(cleStockage); } catch {} }
+  let dernier = 0;
+  video.addEventListener('timeupdate', () => {
+    if (Date.now() - dernier > 5000) { dernier = Date.now(); memoriser(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) memoriser(); });
+  window.addEventListener('pagehide', memoriser);
+
+  function proposerReprise() {
+    const vieux = racine.querySelector('.nk-reprendre');
+    if (vieux) vieux.remove();
+    const r = lire();
+    if (!r || !isFinite(video.duration)) return;
+    if (r.t < NK_REPRISE_MIN || video.duration - r.t < NK_REPRISE_FIN) return;
+    const b = document.createElement('button');
+    b.className = 'nk-reprendre';
+    b.innerHTML = `<span>Reprendre à <b>${mmss(r.t)}</b></span><small>ou touchez la barre pour repartir du début</small>`;
+    b.onclick = (e) => { e.stopPropagation(); video.currentTime = r.t; void video.play().catch(() => {}); b.remove(); memoriser(); };
+    racine.append(b);
+  }
+
+  /* --- débit estimé --- */
+  let tick: ReturnType<typeof setInterval> | null = null;
+  const suivreDebit = () => {
+    if (tick) return;
+    tick = setInterval(() => {
+      const bw = engine && engine.bandwidthEstimate;
+      if (!bw || bw < 50000 || bw > 2e8) return;   // les toutes premières estimations sont fantaisistes
+      $('[data-bw]').textContent = bw >= 1e6 ? (bw / 1e6).toFixed(1) + ' Mb/s' : Math.round(bw / 1000) + ' kb/s';
+    }, 1500);
+  };
+
+  /* --- masquage de la barre --- */
+  let minuterie: ReturnType<typeof setTimeout> | null = null;
+  const bouger = () => {
+    racine.classList.remove('nk-masque');
+    if (minuterie) clearTimeout(minuterie);
+    minuterie = setTimeout(() => { if (!video.paused) racine.classList.add('nk-masque'); }, 3000);
+  };
+  racine.addEventListener('mousemove', bouger);
+  racine.addEventListener('touchstart', bouger, {passive: true});
+  video.addEventListener('click', () => { video.paused ? void video.play().catch(() => {}) : video.pause(); });
+
+  /* --- branchement du flux : on réutilise la config hls.js de l'app --- */
+  return {
+    racine, video,
+    /** hls.js nous prévient quand le manifeste est prêt */
+    pret: () => { construireMenu(); suivreDebit(); },
+    niveauChange: (e: any) => {
+      const n = e && engine && engine.levels ? engine.levels[e.level] : null;
+      $('[data-qlab]').textContent = n && n.height ? n.height + 'p' : 'AUTO';
+    },
+    brancher: (moteur: any) => { engine = moteur; },
+    detruire: () => {
+      if (tick) clearInterval(tick);
+      if (minuterie) clearTimeout(minuterie);
+      memoriser();
+      try { engine && engine.destroy(); } catch {}
+      engine = null;
+      video.pause(); video.removeAttribute('src'); video.load();
+    },
+  };
+}
+
 const player=document.querySelector<HTMLElement>('#video-player');
 if(player)createApp({setup(){
  let servers:Server[]=[];try{servers=JSON.parse(player.dataset.config||'[]').filter((s:Server)=>{try{const u=new URL(s.url,location.href);const sameOrigin=u.origin===location.origin;/* Notre proxy HLS est une source légitime : il sert le flux depuis notre domaine pour fournir le bon Referer au CDN. */const isProxy=u.pathname.startsWith('/hls/');return ['http:','https:'].includes(u.protocol)&&(!sameOrigin||isProxy);}catch{return false;}});}catch{}
- const selected=ref(0),started=ref(false),error=ref(''),video=ref<HTMLVideoElement>();let engine:any,run=0;
- const dispose=()=>{run++;engine?.destroy();engine=null;if(video.value){video.value.pause();video.value.removeAttribute('src');video.value.load();}};
+ const selected=ref(0),started=ref(false),error=ref(''),video=ref<HTMLVideoElement>();
+ /* clé de reprise : type:source:slug:épisode — sinon tous les épisodes partagent la même position */
+ let engine:any,run=0,lecteur:ReturnType<typeof creerLecteur>|null=null;
+ const cleReprise=()=>{
+  const conf:any=(()=>{try{return JSON.parse(player.dataset.item||'{}');}catch{return {};}})();
+  /* l'épisode est dans l'URL : /regarder/{slug}/ep-{id} — sinon chaque épisode partagerait la même position */
+  const ep=(location.pathname.match(/\/ep-(\d+)/)||[])[1]||'';
+  return [conf.type||'x',conf.source||'x',conf.slug||location.pathname,ep].join(':');
+ };
+ const dispose=()=>{
+  run++;lecteur?.detruire();lecteur=null;engine?.destroy();engine=null;
+  if(video.value){video.value.pause();video.value.removeAttribute('src');video.value.load();}
+  video.value=undefined;
+  /* la racine du lecteur vit hors du rendu Vue : c'est à nous de la retirer */
+  document.querySelectorAll('.theater-frame-box .nk-wrap').forEach(n=>n.remove());
+ };
  const direct=(s:Server)=>/\.(m3u8|mp4|webm)(?:[?#]|$)/i.test(s.url)||['hls','m3u8','mp4','video','direct'].includes(s.type.toLowerCase());
  const fallbackNext=(msg:string)=>{
   if(selected.value+1<servers.length){
@@ -66,8 +374,19 @@ if(player)createApp({setup(){
    else started.value=true;
   }else error.value=msg;
  };
- const launch=async()=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();const s=servers[selected.value];if(!s||!direct(s)||!video.value)return;
+ const launch=async()=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();
+  const s=servers[selected.value];if(!s||!direct(s))return;
+  /* Le cadre est rendu par Vue, mais son contenu nous appartient : on ne fait pas passer
+     un nœud DOM dans le rendu (Vue le sérialiserait en [object Object]). */
+  const cadre=player.querySelector<HTMLElement>('.theater-frame-box');
+  if(!lecteur&&cadre){
+    lecteur=creerLecteur(cleReprise(),()=>fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.'));
+    video.value=lecteur.video;
+    cadre.append(lecteur.racine);
+  }
   const v=video.value;
+  if(!v)return;
+  /* le lecteur maison dessine ; hls.js alimente. On lui passe le moteur une fois créé. */
   if(/m3u8/i.test(s.url)||['hls','m3u8'].includes(s.type.toLowerCase())){
    /* Chromium renvoie "maybe" pour HLS sans savoir le lire : on ne fait confiance
       au lecteur natif que sur "probably", sinon hls.js (MSE) d'abord. */
@@ -86,21 +405,28 @@ if(player)createApp({setup(){
      maxBufferLength:30,
      maxMaxBufferLength:60,
     });
-    engine.on(Hls.Events.MANIFEST_PARSED,()=>{if(generation===run)v.play().catch(()=>{});});
+    engine.on(Hls.Events.MANIFEST_PARSED,()=>{if(generation!==run)return;lecteur?.pret();v.play().catch(()=>{});});
+    engine.on(Hls.Events.LEVEL_SWITCHED,(_:any,d:any)=>{if(generation===run)lecteur?.niveauChange(d);});
     engine.on(Hls.Events.ERROR,(_:any,data:any)=>{
      if(generation!==run||!data?.fatal)return;
      fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.');
     });
+    lecteur?.brancher(engine);   // sans ça, le menu qualité et le chip débit n'ont aucun moteur
     engine.loadSource(s.url);engine.attachMedia(v);}
    }catch{fallbackNext('Ce navigateur ne peut pas lire ce flux. Essaie un autre serveur.');}
   }else{v.src=s.url;v.play().catch(()=>{});}
  };
- const choose=(index:number)=>{dispose();selected.value=index;started.value=false;error.value='';};
+ /* passée au direct, l'iframe remplace la vidéo — mais ses boutons du haut restent vivants */
+ const choose=(index:number)=>{const enLecture=!!lecteur;
+ const etait=started.value&&enLecture;
+  dispose();selected.value=index;started.value=etait;error.value='';
+  /* si on écoutait déjà un direct et qu'on passe à un autre direct, on enchaîne sans re-cliquer */
+  if(etait&&servers[index]&&direct(servers[index]))void launch();};
  onBeforeUnmount(dispose);
  return()=>{
   const s=servers[selected.value];if(!s)return h('p',{class:'source-warning'},'Aucun lecteur compatible disponible.');
   return[h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')))),
-h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?h('video',{ref:video,controls:true,preload:'none',playsinline:true,onError:()=>{if(started.value)fallbackNext('Impossible de charger ce média. Essaie un autre serveur.');}}):h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
+h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?null:h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
 
    error.value?h('p',{class:'source-warning',role:'status'},error.value):null,
    s.url.startsWith('http:')&&location.protocol==='https:'?h('p',{class:'source-warning'},'Ce serveur HTTP peut être bloqué sur une page HTTPS. Choisis un autre serveur.'):null,
