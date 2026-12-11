@@ -9,8 +9,10 @@ import logging
 
 import httpx
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
+from services import hls_cache
 from services import hls_proxy as hp
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,22 @@ async def hls_proxy(token: str, signature: str, request: Request):
     if upstream_url is None:
         return Response("URL refusée", status_code=403, headers=_cors_headers())
 
+    # Cache d'abord : un segment déjà mémorisé ne doit déclencher AUCUN appel
+    # réseau vers l'hébergeur. La lecture Redis est bloquante et brève, on la
+    # pousse dans le pool de threads pour ne pas figer la boucle asyncio.
+    en_cache = await run_in_threadpool(hls_cache.get, upstream_url)
+    if en_cache is not None:
+        return Response(
+            content=en_cache,
+            media_type="video/mp2t",
+            headers={
+                "Cache-Control": "public, max-age=300",
+                "X-Robots-Tag": "noindex, nofollow",
+                "X-Cache": "HIT",
+                **_CORS,
+            },
+        )
+
     try:
         async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT) as client:
             # Redirections suivies à la main, revalidées à chaque saut.
@@ -91,13 +109,17 @@ async def hls_proxy(token: str, signature: str, request: Request):
             },
         )
 
-    # Segment vidéo/audio : on streame sans bufferiser.
+    # Segment vidéo/audio : on sert depuis Redis s'il y est, sinon on le
+    # mémorise. Le cache ne couvre que les segments — les manifestes portent
+    # un jeton unique et ne bénéficieraient jamais d'une seconde lecture.
+    await run_in_threadpool(hls_cache.set, upstream_url, body)
     return StreamingResponse(
         iter([body]),
         media_type=content_type,
         headers={
             "Cache-Control": "public, max-age=300",
             "X-Robots-Tag": "noindex, nofollow",
+            "X-Cache": "MISS",
             **_CORS,
         },
     )
