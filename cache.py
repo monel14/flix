@@ -81,11 +81,9 @@ class _Cache:
 
     def set(self, key: str, data: Any, ttl: int) -> None:
         """Enregistre une valeur avec un TTL."""
-        try:
-            from services.sitemap_cache import remember
-            remember(key, data)
-        except Exception:
-            pass
+        # L'inventaire du sitemap n'est plus mis à jour ici : `sitemap_cache.inventory()`
+        # relit le cache complet quand il a changé (voir services/sitemap_cache.py).
+        # Chaque écriture de cache y gagnait une connexion SQLite inutile.
         now = time.time()
         with _conn() as conn:
             conn.execute(

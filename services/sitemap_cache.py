@@ -1,11 +1,24 @@
-"""Cache-only discovery. Never invokes a network loader; inventory survives TTL cleanup."""
+"""Cache-only discovery. Never invokes a network loader; inventory survives TTL cleanup.
+
+L'inventaire du sitemap est reconstruit **une seule fois** puis servi depuis
+`sitemap_inventory` tant que `cache.db` n'a pas bougé. Toute la reconstruction
+tient dans une transaction unique : ouvrir une connexion (et refaire les
+CREATE TABLE / PRAGMA) par clé du cache coûtait ~0,1 s par clé, soit plusieurs
+minutes sur un cache de 110 Mo.
+"""
 import json
 import re
+import sqlite3
 from urllib.parse import urlencode
 from cache import _conn
 from services.blocklist import is_blocked
 
 KINDS = ('movie', 'series', 'anime', 'drama')
+
+# Une reconstruction au plus toutes les 30 s, même si le cache a changé :
+# le sitemap n'a pas besoin d'être à la seconde près.
+FRAICHEUR = 30.0
+
 
 def discover(key, data):
     if 'playback:' in key or not (key.startswith('api:v1:') or key == 'frenchstream:catalog'):
@@ -36,20 +49,61 @@ def discover(key, data):
     walk(data)
     return rows
 
-def remember(key, data):
-    rows = discover(key, data)
-    if rows:
-        with _conn() as conn:
-            conn.execute('CREATE TABLE IF NOT EXISTS sitemap_inventory (kind TEXT, slug TEXT, path TEXT PRIMARY KEY)')
-            conn.executemany('INSERT OR REPLACE INTO sitemap_inventory VALUES (?,?,?)', rows)
 
-def inventory():
+def remember(key, data):
+    """Écrit les chemins d'une clé dans l'inventaire (API publique, tests).
+
+    `cache.set()` ne l'appelle plus : `inventory()` sait reconstruire depuis le
+    cache complet, donc payer une connexion SQLite à chaque écriture de cache
+    n'apportait rien.
+    """
+    rows = discover(key, data)
+    if not rows:
+        return
     with _conn() as conn:
-        cached = conn.execute("SELECT key,data FROM cache WHERE key LIKE 'api:v1:%' OR key='frenchstream:catalog'").fetchall()
-    for key, raw in cached:
-        try: remember(key, json.loads(raw))
-        except (ValueError, TypeError): continue
-    with _conn() as conn:
-        conn.execute('CREATE TABLE IF NOT EXISTS sitemap_inventory (kind TEXT, slug TEXT, path TEXT PRIMARY KEY)')
-        rows = conn.execute('SELECT kind,slug,path FROM sitemap_inventory ORDER BY path').fetchall()
-    return {kind: sorted({path for typ,slug,path in rows if typ == kind and not is_blocked(slug)}) for kind in KINDS}
+        conn.execute('CREATE TABLE IF NOT EXISTS sitemap_inventory '
+                     '(kind TEXT, slug TEXT, path TEXT PRIMARY KEY)')
+        conn.executemany('INSERT OR REPLACE INTO sitemap_inventory VALUES (?,?,?)', rows)
+
+
+def _chemins(rows):
+    return {kind: sorted({path for typ, slug, path in rows if typ == kind and not is_blocked(slug)}) for kind in KINDS}
+
+
+def _drapeaux(conn):
+    conn.execute('CREATE TABLE IF NOT EXISTS sitemap_inventory (kind TEXT, slug TEXT, path TEXT PRIMARY KEY)')
+    conn.execute('CREATE TABLE IF NOT EXISTS sitemap_meta (k TEXT PRIMARY KEY, v REAL)')
+
+
+def inventory(force=False):
+    """Renvoie {kind: [chemins]}. Reconstruit au plus une fois par FRAICHEUR."""
+    try:
+        with _conn() as conn:
+            _drapeaux(conn)
+            derniere = conn.execute('SELECT MAX(updated_at) FROM cache').fetchone()[0] or 0.0
+            vue = conn.execute("SELECT v FROM sitemap_meta WHERE k='passage'").fetchone()
+            rows = conn.execute('SELECT kind,slug,path FROM sitemap_inventory').fetchall()
+            # rien n'a bougé depuis la dernière reconstruction → on sert sans relire le cache
+            if rows and not force and vue and vue[0] >= derniere:
+                return _chemins(rows)
+            # le cache a bougé, mais pas assez récemment pour justifier une nouvelle passe
+            if rows and not force and vue and derniere - vue[0] < FRAICHEUR:
+                return _chemins(rows)
+
+            cached = conn.execute(
+                "SELECT key,data FROM cache WHERE key LIKE 'api:v1:%' OR key='frenchstream:catalog'"
+            ).fetchall()
+            lignes = []
+            for key, raw in cached:
+                try:
+                    lignes.extend(discover(key, json.loads(raw)))
+                except (ValueError, TypeError):
+                    continue
+            if lignes:
+                conn.executemany('INSERT OR REPLACE INTO sitemap_inventory VALUES (?,?,?)', lignes)
+            conn.execute("INSERT OR REPLACE INTO sitemap_meta VALUES ('passage',?)", (derniere,))
+            rows = conn.execute('SELECT kind,slug,path FROM sitemap_inventory').fetchall()
+    except sqlite3.OperationalError:
+        # base verrouillée ou absente : on répond avec ce qu'on a, jamais d'exception
+        rows = []
+    return _chemins(rows)
