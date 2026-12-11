@@ -75,7 +75,8 @@ async def private_responses(request, call_next):
     )
     if not cacheable:
         response.headers['Cache-Control'] = 'private, no-store'
-    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    if not (chemin == '/api/image-proxy' and response.status_code == 200):
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
