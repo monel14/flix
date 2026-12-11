@@ -58,10 +58,24 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 @app.middleware('http')
 async def private_responses(request, call_next):
+    """Cache privé par défaut, sauf pour le proxy HLS.
+
+    `/hls/` sert des segments vidéo publics : ils doivent être cacheables par
+    un CDN en amont, sinon chaque spectateur retélécharge le flux depuis notre
+    serveur. Les autres routes conservent `private, no-store`.
+
+    `X-Robots-Tag: noindex` reste appliqué partout, `/hls/` compris : ces URLs
+    signées ne doivent jamais être indexées.
+    """
     response = await call_next(request)
-    if not (request.url.path == '/api/image-proxy' and response.status_code == 200):
+    chemin = request.url.path
+    cacheable = (
+        (chemin == '/api/image-proxy' and response.status_code == 200)
+        or chemin.startswith('/hls/')
+    )
+    if not cacheable:
         response.headers['Cache-Control'] = 'private, no-store'
-        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     return response
 
