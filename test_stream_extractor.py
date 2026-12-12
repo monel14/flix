@@ -87,8 +87,8 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
 
     enriched = asyncio.run(enrich_servers_with_direct(servers))
     assert [s["name"] for s in enriched] == [
-        "Vidmoly (Direct)",
         "Uqload (Direct)",
+        "Vidmoly (Direct)",
         "Sendvid (Direct)",
         "Streamtape",
         "Sendvid",

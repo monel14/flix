@@ -271,7 +271,7 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
     if not by_idx:
         return servers
 
-    _host_priority = {"voembed": 0, "vidmoly": 1, "uqload": 2, "sendvid": 3}
+    _host_priority = {"voembed": 0, "uqload": 1, "vidmoly": 2, "sendvid": 3}
     direct_items: list[tuple[int, dict]] = []
     embed_items: list[dict] = []
     seen_urls: set[str] = set()
