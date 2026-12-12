@@ -232,12 +232,24 @@ function creerLecteur(cle: string, surErreur: () => void) {
   video.addEventListener('pause', () => { btn('play').replaceChildren(nkIcone(IC.play)); memoriser(); });
   video.addEventListener('ended', oublier);
 
-  $('.nk-tl').addEventListener('click', (e) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    if (video.duration) video.currentTime = ((e.clientX - r.left) / r.width) * video.duration;
+  const tl = $('.nk-tl');
+  let scrubbing = false;
+  const seekAt = (clientX: number) => {
+    const r = tl.getBoundingClientRect();
+    if (!r.width || !video.duration) return;
+    const ratio = Math.min(Math.max((clientX - r.left) / r.width, 0), 1);
+    video.currentTime = ratio * video.duration;
     dessiner();
+  };
+  tl.addEventListener('pointerdown', (e) => {
+    scrubbing = true;
+    tl.setPointerCapture?.(e.pointerId);
+    seekAt(e.clientX);
   });
-  $('.nk-tl').addEventListener('keydown', (e) => {
+  tl.addEventListener('pointermove', (e) => { if (scrubbing) seekAt(e.clientX); });
+  tl.addEventListener('pointerup', (e) => { scrubbing = false; tl.releasePointerCapture?.(e.pointerId); });
+  tl.addEventListener('pointercancel', () => { scrubbing = false; });
+  tl.addEventListener('keydown', (e) => {
     const k = (e as KeyboardEvent).key;
     if (k === 'ArrowRight') { e.preventDefault(); sauter(NK_SAUT); }
     if (k === 'ArrowLeft') { e.preventDefault(); sauter(-NK_SAUT); }
