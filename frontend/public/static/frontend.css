@@ -40,6 +40,7 @@
 .nk-row{display:flex;align-items:center;gap:4px;margin-top:4px}
 .nk-b{width:34px;height:34px;border:0;border-radius:6px;background:transparent;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s ease,transform .12s ease}
 .nk-b:hover{background:rgba(255,255,255,.14)}
+.nk-b:focus-visible,.nk-opt:focus-visible,.nk-reprendre:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
 .nk-b:active{transform:scale(.93)}
 .nk-b svg{width:19px;height:19px;fill:currentColor;flex-shrink:0}
 .nk-b.nk-txt{width:auto;padding:0 10px;gap:6px;font-family:inherit;font-size:12px;font-weight:700;letter-spacing:.02em;background:rgba(255,255,255,.1)}

@@ -148,6 +148,34 @@ function nkIcone(d: string): SVGSVGElement {
   return svg;
 }
 
+const toggleFullscreen=(target?:HTMLElement|null,videoEl?:HTMLVideoElement|null)=>{
+ const doc=document as any;
+ if(document.fullscreenElement||doc.webkitFullscreenElement){
+  void (document.exitFullscreen?.()??doc.webkitExitFullscreen?.());
+  return;
+ }
+ const v=videoEl as any;
+ if(v&&typeof v.webkitEnterFullscreen==='function'&&!target?.requestFullscreen){
+  if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen?.();
+  else v.webkitEnterFullscreen();
+  return;
+ }
+ if(target?.requestFullscreen){
+  void target.requestFullscreen().catch(()=>{
+   if(v&&typeof v.webkitEnterFullscreen==='function')v.webkitEnterFullscreen();
+  });
+  return;
+ }
+ if((target as any)?.webkitRequestFullscreen){
+  (target as any).webkitRequestFullscreen();
+  return;
+ }
+ if(v&&typeof v.webkitEnterFullscreen==='function'){
+  if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen?.();
+  else v.webkitEnterFullscreen();
+ }
+};
+
 /* Le lecteur : état interne, pas de template. */
 function creerLecteur(cle: string, surErreur: () => void) {
   const racine = document.createElement('div');
@@ -156,7 +184,7 @@ function creerLecteur(cle: string, surErreur: () => void) {
 
   /* --- structure --- */
   racine.innerHTML = `
-    <video playsinline preload="metadata"></video>
+    <video playsinline x-webkit-airplay="allow" preload="metadata"></video>
     <div class="nk-ctl">
       <div class="nk-tl" role="slider" aria-label="Position" tabindex="0">
         <div class="nk-track"><div class="nk-buf"></div><div class="nk-fill"></div><div class="nk-knob"></div></div>
@@ -236,8 +264,7 @@ function creerLecteur(cle: string, surErreur: () => void) {
   };
   btn('fs').onclick = () => {
     const cadre = racine.closest('.theater-frame-box') as HTMLElement | null;
-    if (document.fullscreenElement) void document.exitFullscreen?.();
-    else void (cadre || racine).requestFullscreen?.();
+    toggleFullscreen(cadre || racine, video);
   };
 
   /* --- menu qualité --- */
@@ -432,7 +459,7 @@ const synopsis=document.getElementById('synopsis-text'),toggle=document.getEleme
 toggle?.addEventListener('click',()=>{const collapsed=synopsis?.classList.toggle('synopsis-collapsed');toggle.textContent=collapsed?'Lire plus':'Lire moins';toggle.setAttribute('aria-expanded',String(!collapsed));});
 document.querySelectorAll<HTMLButtonElement>('[data-target-season]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll<HTMLElement>('[data-season-pane]').forEach(p=>p.classList.toggle('is-hidden',p.dataset.seasonPane!==btn.dataset.targetSeason));document.querySelectorAll<HTMLButtonElement>('[data-target-season]').forEach(b=>{b.classList.toggle('active',b===btn);b.setAttribute('aria-selected',String(b===btn));});}));
 
-const fullscreen=()=>{const el=document.querySelector<HTMLElement>('.theater-frame-box');if(document.fullscreenElement)document.exitFullscreen?.();else el?.requestFullscreen?.();};
+const fullscreen=()=>{toggleFullscreen(document.querySelector<HTMLElement>('.theater-frame-box'),document.querySelector<HTMLVideoElement>('.theater-frame-box video'));};
 document.getElementById('player-fullscreen-btn')?.addEventListener('click',fullscreen);
 document.getElementById('player-share-btn')?.addEventListener('click',async()=>{try{if(navigator.share)await navigator.share({title:document.title,url:location.href});else {await navigator.clipboard.writeText(location.href);const b=document.getElementById('player-share-btn');if(b)b.textContent='Lien copié';}}catch{}});
 document.querySelectorAll<HTMLElement>('[data-scroll]').forEach(btn=>btn.addEventListener('click',()=>document.getElementById('playlist-rail')?.scrollBy({left:Number(btn.dataset.scroll)*500,behavior:'smooth'})));
