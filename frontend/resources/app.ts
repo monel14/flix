@@ -166,7 +166,6 @@ function creerLecteur(cle: string, surErreur: () => void) {
         <button class="nk-b" data-act="play" aria-label="Lecture"></button>
         <button class="nk-b" data-act="fwd" aria-label="Avancer 10 secondes"></button>
         <span class="nk-tm"><b data-tmo>0:00</b> / <span data-dur>0:00</span></span>
-        <span class="nk-chip"><i></i><span data-bw>—</span></span>
         <span class="sp"></span>
         <button class="nk-b" data-act="mute" aria-label="Son"></button>
         <button class="nk-b nk-txt" data-act="qual" aria-label="Qualité"><span data-qlab>AUTO</span></button>
@@ -301,17 +300,6 @@ function creerLecteur(cle: string, surErreur: () => void) {
     racine.append(b);
   }
 
-  /* --- débit estimé --- */
-  let tick: ReturnType<typeof setInterval> | null = null;
-  const suivreDebit = () => {
-    if (tick) return;
-    tick = setInterval(() => {
-      const bw = engine && engine.bandwidthEstimate;
-      if (!bw || bw < 50000 || bw > 2e8) return;   // les toutes premières estimations sont fantaisistes
-      $('[data-bw]').textContent = bw >= 1e6 ? (bw / 1e6).toFixed(1) + ' Mb/s' : Math.round(bw / 1000) + ' kb/s';
-    }, 1500);
-  };
-
   /* --- masquage de la barre --- */
   let minuterie: ReturnType<typeof setTimeout> | null = null;
   const bouger = () => {
@@ -327,14 +315,13 @@ function creerLecteur(cle: string, surErreur: () => void) {
   return {
     racine, video,
     /** hls.js nous prévient quand le manifeste est prêt */
-    pret: () => { construireMenu(); suivreDebit(); },
+    pret: () => { construireMenu(); },
     niveauChange: (e: any) => {
       const n = e && engine && engine.levels ? engine.levels[e.level] : null;
       $('[data-qlab]').textContent = n && n.height ? n.height + 'p' : 'AUTO';
     },
     brancher: (moteur: any) => { engine = moteur; },
     detruire: () => {
-      if (tick) clearInterval(tick);
       if (minuterie) clearTimeout(minuterie);
       memoriser();
       try { engine && engine.destroy(); } catch {}
