@@ -195,7 +195,7 @@ function creerLecteur(cle: string, surErreur: () => void) {
         <button class="nk-b" data-act="fwd" aria-label="Avancer 10 secondes"></button>
         <span class="nk-tm"><b data-tmo>0:00</b> / <span data-dur>0:00</span></span>
         <span class="sp"></span>
-        <button class="nk-b" data-act="mute" aria-label="Son"></button>
+        <span class="nk-volbox"><button class="nk-b" data-act="mute" aria-label="Couper le son"></button><input class="nk-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></span>
         <button class="nk-b nk-txt" data-act="qual" aria-label="Qualité"><span data-qlab>AUTO</span></button>
         <button class="nk-b" data-act="fs" aria-label="Plein écran"></button>
       </div>
@@ -256,12 +256,36 @@ function creerLecteur(cle: string, surErreur: () => void) {
   btn('bwd').onclick = () => sauter(-NK_SAUT);
   btn('fwd').onclick = () => sauter(NK_SAUT);
   btn('play').onclick = () => { video.paused ? void video.play().catch(() => {}) : video.pause(); };
-  btn('mute').onclick = () => {
-    video.muted = !video.muted;
-    btn('mute').replaceChildren(nkIcone(video.muted ? IC.mute : IC.vol));
-    btn('mute').setAttribute('aria-label', video.muted ? 'Rétablir le son' : 'Couper le son');
-    btn('mute').style.opacity = video.muted ? '.5' : '1';
+  const volRange = $<HTMLInputElement>('.nk-vol');
+  const syncVol = () => {
+    const muted = video.muted || video.volume === 0;
+    btn('mute').replaceChildren(nkIcone(muted ? IC.mute : IC.vol));
+    btn('mute').setAttribute('aria-label', muted ? 'Rétablir le son' : 'Couper le son');
+    btn('mute').style.opacity = muted ? '.55' : '1';
+    volRange.value = String(video.muted ? 0 : video.volume);
   };
+  try {
+    const savedVol = Number(localStorage.getItem('nokatv.volume'));
+    if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+      video.volume = savedVol;
+      if (savedVol === 0) video.muted = true;
+    }
+  } catch {}
+  syncVol();
+  btn('mute').onclick = () => {
+    if (video.muted || video.volume === 0) {
+      video.muted = false;
+      if (video.volume === 0) video.volume = 1;
+    } else video.muted = true;
+    syncVol();
+  };
+  volRange.addEventListener('input', () => {
+    const v = Number(volRange.value);
+    video.volume = v;
+    video.muted = v === 0;
+    try { localStorage.setItem('nokatv.volume', String(v)); } catch {}
+    syncVol();
+  });
   btn('fs').onclick = () => {
     const cadre = racine.closest('.theater-frame-box') as HTMLElement | null;
     toggleFullscreen(cadre || racine, video);
