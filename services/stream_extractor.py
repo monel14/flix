@@ -54,6 +54,13 @@ _PROBE_TIMEOUT = 5.0
 # le déclarait indisponible alors que le flux était sain. Budget dédié, plus large,
 # tout en restant borné pour ne pas bloquer la réponse de /playback.
 _PROBE_TIMEOUT_SLOW_HOSTS = {"vidzy": 30.0}
+# Budget TOTAL de l'enrichissement synchrone. `asyncio.gather` attend le plus
+# lent : sans plafond, un seul CDN lent (vidzy : 26-45 s) fait dépasser le
+# timeout de 25 s du client PHP et /regarder bascule en 503 une fois sur deux.
+ENRICH_BUDGET_SECONDS = 6.0
+# Hôtes servis EN PRIORITÉ sur le chemin critique : ils aboutissent en ~1,5 s
+# et ne doivent jamais être sacrifiés au profit d'un CDN lent. Mesuré : 3/3.
+_RELIABLE_HOSTS = ("uqload", "voembed")
 # Hôtes pour lesquels la sonde ne doit pas condamner sur une lenteur.
 _LENIENT_PROBE_HOSTS = {"vidzy"}
 _LENIENT_ATTEMPT_TIMEOUT = 8.0
@@ -332,11 +339,35 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
 
     # 4 s serait trop court pour vidzy (cf. _PROBE_TIMEOUT_SLOW_HOSTS) ; la borne
     # réelle reste le wait_for de _probe_stream, par hôte.
+    # Deux vagues, pas une : les hôtes fiables (uqload, voembed — ~1,5 s) d'abord,
+    # les autres ensuite avec le temps restant. `gather` seul attendait le plus
+    # lent et faisait perdre les flux rapides au passage.
     async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
-        extracted = await asyncio.gather(
-            *(extract_direct_stream(s["url"], client=client) for _, s in targets),
-            return_exceptions=True,
-        )
+        extract_taches: list[tuple[int, asyncio.Task]] = []
+        for idx, s in targets:
+            extract_taches.append((idx, asyncio.ensure_future(extract_direct_stream(s["url"], client=client))))
+
+        fiables = [(i, tk) for i, tk in extract_taches
+                   if (identify_host(next(s["url"] for j, s in targets if j == i)) or "") in _RELIABLE_HOSTS]
+        autres = [(i, tk) for i, tk in extract_taches if (i, tk) not in fiables]
+
+        extraction: dict[int, tuple[str, str]] = {}
+        if fiables:
+            finis, _ = await asyncio.wait([tk for _, tk in fiables], timeout=ENRICH_BUDGET_SECONDS)
+            for i, tk in fiables:
+                if tk in finis and not tk.cancelled() and tk.exception() is None and tk.result():
+                    extraction[i] = tk.result()
+        if autres:
+            restant = max(1.0, ENRICH_BUDGET_SECONDS - 2.0)
+            finis, en_cours = await asyncio.wait([tk for _, tk in autres], timeout=restant)
+            for i, tk in autres:
+                if tk in finis and not tk.cancelled() and tk.exception() is None and tk.result():
+                    extraction[i] = tk.result()
+            for _, tk in autres:
+                if not tk.done():
+                    tk.cancel()
+
+    extracted = [extraction.get(idx) for idx, _ in targets]
 
     by_idx: dict[int, tuple[str, str, str]] = {}
     for (idx, s), res in zip(targets, extracted):
