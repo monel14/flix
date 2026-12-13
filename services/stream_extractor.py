@@ -20,6 +20,9 @@ _UQLOAD_HOST_RE = re.compile(r"(?:^|\.)uqload\.[a-z]{2,6}$", re.IGNORECASE)
 # voembed (et ses miroirs *.vmptp.online) sert un master HLS en clair dans le
 # HTML de l'embed, avec CORS `*` et sans verrou d'origine : aucun proxy requis.
 _VOEMBED_HOST_RE = re.compile(r"(?:^|\.)voembed\.[a-z]{2,6}$", re.IGNORECASE)
+# vidzy.org : master HLS en clair dans le HTML (`var RU="https://u14.vidzy.org/.../master.m3u8"`).
+# Pas de verrou d'origine ni de CORS : le proxy /hls/ est obligatoire côté navigateur.
+_VIDZY_HOST_RE = re.compile(r"(?:^|\.)vidzy\.[a-z]{2,6}$", re.IGNORECASE)
 
 _SENDVID_PATTERNS = (
     re.compile(r'<source\b[^>]*\bsrc=["\'](https?://[^"\']+\.mp4[^"\']*)["\']', re.IGNORECASE),
@@ -34,6 +37,10 @@ _UQLOAD_PATTERNS = (
     re.compile(r'file\s*:\s*["\'](https?://[^"\']+\.(?:m3u8|mp4)[^"\']*)["\']', re.IGNORECASE),
     re.compile(r'(https?://[^\s"\'<>]+/(?:v\.mp4|master\.m3u8)[^\s"\'<>]*)', re.IGNORECASE),
 )
+_VIDZY_PATTERNS = (
+    re.compile(r'var\s+RU\s*=\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
+    re.compile(r'["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
+)
 _VOEMBED_PATTERNS = (
     # master multi-débit directement dans le HTML de l'embed
     re.compile(r'["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
@@ -43,6 +50,15 @@ _VOEMBED_PATTERNS = (
 # Sonde de disponibilité : autant de serveurs CDN en panne que de serveurs sains.
 # On ne sert un flux direct qu'après avoir touché le premier octet d'un segment.
 _PROBE_TIMEOUT = 5.0
+# vidzy (uXX.vidzy.org) répond en 20-45 s au premier octet : la sonde standard
+# le déclarait indisponible alors que le flux était sain. Budget dédié, plus large,
+# tout en restant borné pour ne pas bloquer la réponse de /playback.
+_PROBE_TIMEOUT_SLOW_HOSTS = {"vidzy": 30.0}
+# Hôtes pour lesquels la sonde ne doit pas condamner sur une lenteur.
+_LENIENT_PROBE_HOSTS = {"vidzy"}
+_LENIENT_ATTEMPT_TIMEOUT = 8.0
+_LENIENT_ATTEMPTS = 3
+_LENIENT_BACKOFF = 0.4
 _PROBE_RANGE = "bytes=0-1023"
 _PACKED_RE = re.compile(
     r"\}\('((?:\\'|[^'])+)',\s*(\d+),\s*(\d+),\s*'([^']+)'\.split\('\|'\)",
@@ -117,6 +133,8 @@ def identify_host(url: str) -> str | None:
         return "vidmoly"
     if _UQLOAD_HOST_RE.search(host):
         return "uqload"
+    if _VIDZY_HOST_RE.search(host):
+        return "vidzy"
     if _VOEMBED_HOST_RE.search(host):
         return "voembed"
     return None
@@ -134,6 +152,8 @@ def parse_direct_stream(host_kind: str, html: str) -> tuple[str, str] | None:
         patterns, default_type = _VIDMOLY_PATTERNS, "hls"
     elif host_kind == "uqload":
         patterns, default_type = _UQLOAD_PATTERNS, "mp4"
+    elif host_kind == "vidzy":
+        patterns, default_type = _VIDZY_PATTERNS, "hls"
     elif host_kind == "voembed":
         patterns, default_type = _VOEMBED_PATTERNS, "hls"
     else:
@@ -151,13 +171,27 @@ def parse_direct_stream(host_kind: str, html: str) -> tuple[str, str] | None:
     return None
 
 
-async def _probe_stream(stream_url: str, stream_type: str, client: httpx.AsyncClient) -> bool:
+async def _probe_stream(
+    stream_url: str,
+    stream_type: str,
+    client: httpx.AsyncClient,
+    *,
+    lenient: bool = False,
+) -> bool:
     """Vrai si le flux répond réellement (segment joignable), faux sinon.
 
     Extrait du seul manifeste n'est pas une preuve : certains nœuds CDN
     renvoient 403 alors que l'URL a bien été extraite. On demande 1 Ko du
     premier segment (`Range`), ce qui autorise un 206 sans coût notable.
+
+    `lenient` (hôtes notoirement lents, cf. _LENIENT_PROBE_HOSTS) : une lenteur
+    ne condamne plus le flux. Seul un refus explicite (4xx) ou cinq échecs
+    consécutifs le font. Un flux lent mais sain était jusqu'ici écarté, alors
+    qu'un flux mort renvoyait de toute façon une erreur : la distinction ne
+    coûte rien et évite de jeter des sources valides.
     """
+    if lenient:
+        return await _probe_stream_lenient(stream_url, stream_type)
 
     async def _ok(url: str, headers: dict) -> httpx.Response | None:
         try:
@@ -186,6 +220,39 @@ async def _probe_stream(stream_url: str, stream_type: str, client: httpx.AsyncCl
     except Exception:
         logger.debug("Sonde de flux échouée pour %s", stream_url, exc_info=True)
         return False
+
+
+async def _probe_stream_lenient(stream_url: str, stream_type: str) -> bool:
+    """Sonde tolérante pour les CDN lents (20-45 s au premier octet).
+
+    Politique : un refus explicite (4xx) sur le manifeste condamne le flux ;
+    une lenteur, une coupure ou un 5xx ne le font pas. Cinq tentatives
+    consécutives vers le manifeste avant de rendre un verdict négatif.
+    """
+    headers = {**_HEADERS, "Accept": "*/*", "Range": _PROBE_RANGE}
+    last_err: str | None = None
+    for _ in range(_LENIENT_ATTEMPTS):
+        try:
+            resp = await asyncio.wait_for(
+                httpx.AsyncClient(timeout=_LENIENT_ATTEMPT_TIMEOUT, follow_redirects=True).get(
+                    stream_url, headers=headers
+                ),
+                timeout=_LENIENT_ATTEMPT_TIMEOUT,
+            )
+        except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError) as exc:
+            last_err = type(exc).__name__
+            await asyncio.sleep(_LENIENT_BACKOFF)
+            continue
+        if 400 <= resp.status_code < 500:
+            logger.debug("Sonde stricte : %s refuse la requête (%d)", stream_url, resp.status_code)
+            return False
+        if resp.status_code in (200, 206):
+            # Le manifeste répond : le CDN est simplement lent, pas mort.
+            return True
+        last_err = f"HTTP {resp.status_code}"
+        await asyncio.sleep(_LENIENT_BACKOFF)
+    logger.debug("Sonde tolérante : %s reste muet (%s)", stream_url, last_err)
+    return False
 
 
 def _first_uri(playlist: str, base: str) -> str | None:
@@ -220,7 +287,9 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
         if client is not None:
             html = await _fetch(client)
         else:
-            async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as own_client:
+            # 4 s suffit pour la page d'embed elle-même (réponse en ~1,5 s) ;
+            # c'est la sonde qui a besoin de marge sur les CDN lents.
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as own_client:
                 html = await _fetch(own_client)
     except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError):
         return None
@@ -235,12 +304,17 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
     # Dernier verrou : le flux doit répondre maintenant, pas seulement exister.
     stream_url, stream_type = parsed
     try:
+        _budget = _PROBE_TIMEOUT_SLOW_HOSTS.get(host_kind, _PROBE_TIMEOUT)
         probe_client = client or httpx.AsyncClient(
-            timeout=_PROBE_TIMEOUT, follow_redirects=True
+            timeout=_budget, follow_redirects=True
         )
         try:
             ok = await asyncio.wait_for(
-                _probe_stream(stream_url, stream_type, probe_client), timeout=_PROBE_TIMEOUT
+                _probe_stream(
+                    stream_url, stream_type, probe_client,
+                    lenient=host_kind in _LENIENT_PROBE_HOSTS,
+                ),
+                timeout=_budget,
             )
         finally:
             if client is None and hasattr(probe_client, "aclose"):
@@ -256,7 +330,9 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
     if not targets:
         return servers
 
-    async with httpx.AsyncClient(timeout=4.0, follow_redirects=True) as client:
+    # 4 s serait trop court pour vidzy (cf. _PROBE_TIMEOUT_SLOW_HOSTS) ; la borne
+    # réelle reste le wait_for de _probe_stream, par hôte.
+    async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
         extracted = await asyncio.gather(
             *(extract_direct_stream(s["url"], client=client) for _, s in targets),
             return_exceptions=True,
@@ -271,7 +347,7 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
     if not by_idx:
         return servers
 
-    _host_priority = {"voembed": 0, "uqload": 1, "vidmoly": 2, "sendvid": 3}
+    _host_priority = {"voembed": 0, "vidzy": 1, "uqload": 2, "vidmoly": 3, "sendvid": 4}
     direct_items: list[tuple[int, dict]] = []
     embed_items: list[dict] = []
     seen_urls: set[str] = set()

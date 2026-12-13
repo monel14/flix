@@ -30,6 +30,54 @@ def test_identify_host():
         assert identify_host(wrapped) == expected
 
 
+def test_identify_host_vidzy():
+    assert identify_host("https://vidzy.org/embed-abc.html") == "vidzy"
+    assert identify_host("https://www.vidzy.org/embed-abc.html") == "vidzy"
+    assert identify_host("https://u14.vidzy.org/hls2/s/x/master.m3u8") == "vidzy"
+    # pas de correspondance sur un domaine qui imite
+    assert identify_host("https://vidzy.org.evil.com/x") is None
+
+
+def test_parse_direct_stream_vidzy():
+    # Structure réelle relevée sur vidzy.org : le master est dans `var RU`.
+    vrai = '<script>(function(){var RU="https://u14.vidzy.org/hls2/s/otkceq7ytkeo_n/master.m3u8";var o=document.getElementById("fsrec");})();</script>'
+    assert parse_direct_stream("vidzy", vrai) == (
+        "https://u14.vidzy.org/hls2/s/otkceq7ytkeo_n/master.m3u8",
+        "hls",
+    )
+    # repli générique : toute URL .m3u8 entre guillemets
+    secours = 'player.load({src: "https://cdn.vidzy.org/x/master.m3u8?t=1"});'
+    assert parse_direct_stream("vidzy", secours) == (
+        "https://cdn.vidzy.org/x/master.m3u8?t=1",
+        "hls",
+    )
+    assert parse_direct_stream("vidzy", "<html>rien</html>") is None
+
+
+def test_probe_lenient_accepte_un_flux_lent(monkeypatch):
+    """Un 200 lent ne doit pas condamner le flux ; un 403 doit le condamner."""
+    import services.stream_extractor as se
+
+    class _Rep:
+        def __init__(self, code):
+            self.status_code = code
+
+    class _Client:
+        def __init__(self, code):
+            self.code = code
+
+        async def get(self, *a, **k):
+            return _Rep(self.code)
+
+    async def run(code):
+        monkeypatch.setattr(se.httpx, "AsyncClient", lambda **k: _Client(code))
+        return await se._probe_stream_lenient("https://u14.vidzy.org/x/master.m3u8", "hls")
+
+    assert asyncio.run(run(200)) is True
+    assert asyncio.run(run(206)) is True
+    assert asyncio.run(run(403)) is False
+
+
 def test_parse_direct_stream_sendvid_vidmoly_uqload():
     sendvid_html = '<video><source src="https://cdn.sendvid.com/video.mp4?token=1" type="video/mp4"></video>'
     assert parse_direct_stream("sendvid", sendvid_html) == (
