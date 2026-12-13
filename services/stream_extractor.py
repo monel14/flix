@@ -121,6 +121,58 @@ def unwrap_embed_url(url: str) -> str:
     return url
 
 
+_GENERIC_SERVER_NAME_RE = re.compile(r"^(?:serveur|server)\s*#?\s*\d*$", re.IGNORECASE)
+_KNOWN_HOST_LABELS = (
+    ("uqload", "Uqload"),
+    ("vidmoly", "Vidmoly"),
+    ("sendvid", "Sendvid"),
+    ("voembed", "Voembed"),
+    ("vidzy", "Vidzy"),
+    ("voe", "VOE"),
+    ("streamtape", "Streamtape"),
+    ("shavetape", "Streamtape"),
+    ("dood", "Doodstream"),
+    ("d000d", "Doodstream"),
+    ("ds2play", "Doodstream"),
+    ("filemoon", "Filemoon"),
+    ("filelions", "Filelions"),
+    ("fsvid", "Fsvid"),
+    ("streamwish", "Streamwish"),
+    ("wishembed", "Streamwish"),
+    ("vidhide", "Vidhide"),
+    ("mixdrop", "Mixdrop"),
+    ("upstream", "Upstream"),
+    ("vidoza", "Vidoza"),
+    ("netu", "Netu"),
+    ("hqq", "Netu"),
+    ("waaw", "Netu"),
+    ("sibnet", "Sibnet"),
+    ("ok.ru", "OK.ru"),
+    ("vkvideo", "VK"),
+    ("vk.com", "VK"),
+    ("dailymotion", "Dailymotion"),
+    ("dai.ly", "Dailymotion"),
+)
+
+
+def resolve_server_name(raw_name: str, url: str) -> str:
+    """Remplace les noms génériques (« Serveur #1 », « Server #2 ») par le vrai nom d'hébergeur."""
+    name = (raw_name or "").strip()
+    if name and not _GENERIC_SERVER_NAME_RE.match(name):
+        return name
+    host = (urlsplit(unwrap_embed_url(url)).hostname or "").lower()
+    if host:
+        for needle, label in _KNOWN_HOST_LABELS:
+            if needle in host:
+                return label
+        parts = [p for p in host.split(".") if p and p != "www"]
+        if len(parts) >= 2:
+            return parts[-2].capitalize()
+        if parts:
+            return parts[0].capitalize()
+    return name or "Serveur"
+
+
 def identify_host(url: str) -> str | None:
     """Retourne 'sendvid', 'vidmoly', 'uqload' ou None si l'hôte n'est pas géré.
 

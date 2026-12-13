@@ -4,6 +4,7 @@ from services.stream_extractor import (
     enrich_servers_with_direct,
     identify_host,
     parse_direct_stream,
+    resolve_server_name,
     unwrap_embed_url,
 )
 
@@ -146,3 +147,15 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
     assert enriched[0]["type"] == "hls"
     assert enriched[1]["type"] == "hls"
     assert enriched[2]["type"] == "mp4"
+
+
+def test_resolve_server_name_replaces_generic_names():
+    inner = base64.urlsafe_b64encode(b"https://uqload.vc/embed-abc.html").decode().rstrip("=")
+    outer = base64.urlsafe_b64encode(f"url:{inner}|c|123|sig".encode()).decode().rstrip("=")
+    wrapped_uqload = f"https://fsprotect.link/protect/embed.php?t={outer}"
+
+    assert resolve_server_name("Serveur #1", "https://vidzy.org/embed-123.html") == "Vidzy"
+    assert resolve_server_name("Server #2", wrapped_uqload) == "Uqload"
+    assert resolve_server_name("", "https://voe.sx/e/abc") == "VOE"
+    assert resolve_server_name("Serveur 3", "https://cdn.monhebergeur.xyz/e/1") == "Monhebergeur"
+    assert resolve_server_name("LECTEUR myTV", "https://voembed.net/e/1") == "LECTEUR myTV"

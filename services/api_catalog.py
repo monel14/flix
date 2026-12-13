@@ -16,7 +16,7 @@ from services.blocklist import is_blocked
 from services.dedup import merge_variants
 from services.player_links import prepare_servers
 from services.player_policy import detect_stream_type, prioritize_servers
-from services.stream_extractor import enrich_servers_with_direct
+from services.stream_extractor import enrich_servers_with_direct, resolve_server_name
 
 
 class CatalogError(Exception):
@@ -328,7 +328,7 @@ async def playback(kind, slug, episode_id, source='auto'):
         if urlsplit(link).scheme not in ('https', 'http') or not urlsplit(link).netloc or link in seen:
             continue
         seen.add(link)
-        result.append({'name': s.get('server_name') or f'Serveur {len(result)+1}', 'url': link,
+        result.append({'name': resolve_server_name(s.get('server_name') or '', link), 'url': link,
                        'type': detect_stream_type(link, s.get('server_type') or ''), 'version': s.get('version') or episode.get('version') or data.get('version', '')})
     if not result:
         raise CatalogError(404, 'no_servers')
