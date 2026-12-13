@@ -25,7 +25,7 @@ if(str_starts_with($path,'/drama/') && isset($_GET['source']) && is_string($_GET
 $twig->addGlobal('canonical_path',$canonicalPath);
 $twig->addGlobal('indexable',$indexable);$twig->addGlobal('query',[]);$twig->addGlobal('path',$path);
 $twig->addGlobal('contact_email',$env('CONTACT_EMAIL','contact@nokatv.xyz'));
-$render=function(string $template,array $data=[])use($twig){if(http_response_code()>=400){$data['indexable']=false;header('X-Robots-Tag: noindex, nofollow');}echo $twig->render($template,$data);};
+$render=function(string $template,array $data=[])use($twig){$code=http_response_code();if($code>=400){$data['indexable']=false;$data['gtag']=false;header('X-Robots-Tag: noindex, nofollow');}else{$data['gtag']=true;}echo $twig->render($template,$data);};
 $param=function(string $name,string $default=''):string {if(isset($_GET[$name])&&!is_string($_GET[$name]))throw new InvalidArgumentException();return (string)($_GET[$name]??$default);};
 $sections=['/films'=>['movie','movies','Films'],'/series'=>['series','series','Séries'],'/animes'=>['anime','animes','Animés'],'/dramas'=>['drama','dramas','K-Dramas']];
 try{
