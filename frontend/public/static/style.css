@@ -980,8 +980,12 @@ img {
 
 .cards-rail {
     display: flex;
+    align-items: flex-start;
     gap: 12px;
+    height: auto;
+    min-height: 0;
     overflow-x: auto;
+    overflow-y: hidden;
     /* Marge interne de survol : évite le rognage du lift translateY(-6px/-4px)
        en haut du rail. Compensée par le margin-top négatif -> aucun changement
        d'espacement visuel entre les sections. */
