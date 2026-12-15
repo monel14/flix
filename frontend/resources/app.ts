@@ -244,6 +244,7 @@ function creerLecteur(cle: string, surErreur: () => void) {
   };
   tl.addEventListener('pointerdown', (e) => {
     scrubbing = true;
+    racine.querySelector('.nk-reprendre')?.remove();
     tl.setPointerCapture?.(e.pointerId);
     seekAt(e.clientX);
   });
@@ -364,7 +365,9 @@ function creerLecteur(cle: string, surErreur: () => void) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) memoriser(); });
   window.addEventListener('pagehide', memoriser);
 
+  let reprendreTimer: ReturnType<typeof setTimeout> | null = null;
   function proposerReprise() {
+    if (reprendreTimer) { clearTimeout(reprendreTimer); reprendreTimer = null; }
     const vieux = racine.querySelector('.nk-reprendre');
     if (vieux) vieux.remove();
     const r = lire();
@@ -372,8 +375,34 @@ function creerLecteur(cle: string, surErreur: () => void) {
     if (r.t < NK_REPRISE_MIN || video.duration - r.t < NK_REPRISE_FIN) return;
     const b = document.createElement('button');
     b.className = 'nk-reprendre';
-    b.innerHTML = `<span>Reprendre à <b>${mmss(r.t)}</b></span><small>ou touchez la barre pour repartir du début</small>`;
-    b.onclick = (e) => { e.stopPropagation(); video.currentTime = r.t; void video.play().catch(() => {}); b.remove(); memoriser(); };
+    b.innerHTML = `<span>Reprendre à <b>${mmss(r.t)}</b></span><small>ou touchez la barre pour repartir du début</small><span class="close-reprendre" role="button" aria-label="Fermer">&times;</span>`;
+    const cacher = () => {
+      if (reprendreTimer) { clearTimeout(reprendreTimer); reprendreTimer = null; }
+      if (!b.isConnected) return;
+      b.classList.add('nk-reprendre-out');
+      setTimeout(() => b.remove(), 260);
+    };
+    b.querySelector('.close-reprendre')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cacher();
+    });
+    b.addEventListener('pointerenter', () => {
+      if (reprendreTimer) { clearTimeout(reprendreTimer); reprendreTimer = null; }
+    });
+    b.addEventListener('pointerleave', () => {
+      if (reprendreTimer) clearTimeout(reprendreTimer);
+      reprendreTimer = setTimeout(cacher, 8000);
+    });
+    reprendreTimer = setTimeout(cacher, 8000);
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (reprendreTimer) { clearTimeout(reprendreTimer); reprendreTimer = null; }
+      video.currentTime = r.t;
+      void video.play().catch(() => {});
+      b.remove();
+      memoriser();
+    };
     racine.append(b);
   }
 
@@ -435,6 +464,7 @@ function creerLecteur(cle: string, surErreur: () => void) {
     detruire: () => {
       if (minuterie) clearTimeout(minuterie);
       if (osdTimer) clearTimeout(osdTimer);
+      if (reprendreTimer) clearTimeout(reprendreTimer);
       document.removeEventListener('keydown', onKey);
       memoriser();
       try { engine && engine.destroy(); } catch {}
