@@ -195,11 +195,12 @@ function creerLecteur(cle: string, surErreur: () => void) {
         <button class="nk-b" data-act="fwd" aria-label="Avancer 10 secondes"></button>
         <span class="nk-tm"><b data-tmo>0:00</b> / <span data-dur>0:00</span></span>
         <span class="sp"></span>
-        <span class="nk-volbox"><button class="nk-b" data-act="mute" aria-label="Couper le son"></button><input class="nk-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></span>
+        <span class="nk-volbox"><button class="nk-b" data-act="mute" aria-label="Couper le son"></button><span class="nk-volpop"><input class="nk-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"></span></span>
         <button class="nk-b nk-txt" data-act="qual" aria-label="Qualité"><span data-qlab>AUTO</span></button>
         <button class="nk-b" data-act="fs" aria-label="Plein écran"></button>
       </div>
     </div>
+    <div class="nk-vol-osd" aria-live="polite"></div>
     <div class="nk-menu"><div class="nk-mh">Qualité</div><div class="nk-opts"></div></div>`;
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => racine.querySelector(sel) as T;
   const video = $<HTMLVideoElement>('video');
@@ -251,8 +252,8 @@ function creerLecteur(cle: string, surErreur: () => void) {
   tl.addEventListener('pointercancel', () => { scrubbing = false; });
   tl.addEventListener('keydown', (e) => {
     const k = (e as KeyboardEvent).key;
-    if (k === 'ArrowRight') { e.preventDefault(); sauter(NK_SAUT); }
-    if (k === 'ArrowLeft') { e.preventDefault(); sauter(-NK_SAUT); }
+    if (k === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); sauter(NK_SAUT); }
+    if (k === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); sauter(-NK_SAUT); }
   });
 
   /* --- boutons --- */
@@ -269,12 +270,29 @@ function creerLecteur(cle: string, surErreur: () => void) {
   btn('fwd').onclick = () => sauter(NK_SAUT);
   btn('play').onclick = () => { video.paused ? void video.play().catch(() => {}) : video.pause(); };
   const volRange = $<HTMLInputElement>('.nk-vol');
+  const volOsd = $('.nk-vol-osd');
+  let osdTimer: ReturnType<typeof setTimeout> | null = null;
+  let volReady = false;
+  const showVolOsd = () => {
+    if (!volReady) return;
+    volOsd.textContent = (video.muted || video.volume === 0) ? 'Muet' : Math.round(video.volume * 100) + '%';
+    volOsd.classList.add('nk-osd-on');
+    if (osdTimer) clearTimeout(osdTimer);
+    osdTimer = setTimeout(() => volOsd.classList.remove('nk-osd-on'), 900);
+  };
   const syncVol = () => {
     const muted = video.muted || video.volume === 0;
     btn('mute').replaceChildren(nkIcone(muted ? IC.mute : IC.vol));
     btn('mute').setAttribute('aria-label', muted ? 'Rétablir le son' : 'Couper le son');
     btn('mute').style.opacity = muted ? '.55' : '1';
     volRange.value = String(video.muted ? 0 : video.volume);
+  };
+  const setVol = (v: number) => {
+    const clamped = Math.round(Math.min(Math.max(v, 0), 1) * 100) / 100;
+    video.volume = clamped;
+    video.muted = clamped === 0;
+    try { localStorage.setItem('nokatv.volume', String(clamped)); } catch {}
+    syncVol();
   };
   try {
     const savedVol = Number(localStorage.getItem('nokatv.volume'));
@@ -284,6 +302,8 @@ function creerLecteur(cle: string, surErreur: () => void) {
     }
   } catch {}
   syncVol();
+  volReady = true;
+  video.addEventListener('volumechange', () => { syncVol(); showVolOsd(); });
   btn('mute').onclick = () => {
     if (video.muted || video.volume === 0) {
       video.muted = false;
@@ -291,13 +311,7 @@ function creerLecteur(cle: string, surErreur: () => void) {
     } else video.muted = true;
     syncVol();
   };
-  volRange.addEventListener('input', () => {
-    const v = Number(volRange.value);
-    video.volume = v;
-    video.muted = v === 0;
-    try { localStorage.setItem('nokatv.volume', String(v)); } catch {}
-    syncVol();
-  });
+  volRange.addEventListener('input', () => setVol(Number(volRange.value)));
   btn('fs').onclick = () => {
     const cadre = racine.closest('.theater-frame-box') as HTMLElement | null;
     toggleFullscreen(cadre || racine, video);
@@ -374,6 +388,40 @@ function creerLecteur(cle: string, surErreur: () => void) {
   racine.addEventListener('touchstart', bouger, {passive: true});
   video.addEventListener('click', () => { video.paused ? void video.play().catch(() => {}) : video.pause(); });
 
+  /* --- raccourcis clavier (AZERTY via e.key) --- */
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable)) return;
+    const key = e.key.toLowerCase();
+    if (key === ' ' || key === 'k') {
+      e.preventDefault();
+      video.paused ? void video.play().catch(() => {}) : video.pause();
+      bouger();
+    } else if (key === 'm') {
+      e.preventDefault();
+      btn('mute').click();
+      bouger();
+    } else if (key === 'arrowup') {
+      e.preventDefault();
+      setVol((video.muted ? 0 : video.volume) + 0.1);
+      bouger();
+    } else if (key === 'arrowdown') {
+      e.preventDefault();
+      setVol((video.muted ? 0 : video.volume) - 0.1);
+      bouger();
+    } else if (key === 'arrowright') {
+      e.preventDefault();
+      sauter(5);
+      bouger();
+    } else if (key === 'arrowleft') {
+      e.preventDefault();
+      sauter(-5);
+      bouger();
+    }
+  };
+  document.addEventListener('keydown', onKey);
+
   /* --- branchement du flux : on réutilise la config hls.js de l'app --- */
   return {
     racine, video,
@@ -386,6 +434,8 @@ function creerLecteur(cle: string, surErreur: () => void) {
     brancher: (moteur: any) => { engine = moteur; },
     detruire: () => {
       if (minuterie) clearTimeout(minuterie);
+      if (osdTimer) clearTimeout(osdTimer);
+      document.removeEventListener('keydown', onKey);
       memoriser();
       try { engine && engine.destroy(); } catch {}
       engine = null;
