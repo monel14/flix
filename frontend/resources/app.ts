@@ -177,7 +177,11 @@ const toggleFullscreen=(target?:HTMLElement|null,videoEl?:HTMLVideoElement|null)
 };
 
 /* Le lecteur : état interne, pas de template. */
-function creerLecteur(cle: string, surErreur: () => void) {
+function creerLecteur(
+  cle: string,
+  surErreur: () => void,
+  opts?: { poster?: string; label?: string; onNext?: () => void }
+) {
   const racine = document.createElement('div');
   racine.className = 'nk-wrap';
   let engine: any = null;
@@ -185,6 +189,15 @@ function creerLecteur(cle: string, surErreur: () => void) {
   /* --- structure --- */
   racine.innerHTML = `
     <video playsinline x-webkit-airplay="allow" preload="metadata"></video>
+    <div class="nk-loader is-initial is-on" role="status" aria-live="polite">
+      <img class="nk-loader-bg" alt="" aria-hidden="true">
+      <div class="nk-loader-scrim"></div>
+      <div class="nk-loader-body">
+        <div class="nk-spinner" aria-hidden="true"></div>
+        <span class="nk-loader-txt">Chargement…</span>
+        <button type="button" class="nk-loader-next" hidden>Essayer le serveur suivant</button>
+      </div>
+    </div>
     <div class="nk-ctl">
       <div class="nk-tl" role="slider" aria-label="Position" tabindex="0">
         <div class="nk-track"><div class="nk-buf"></div><div class="nk-fill"></div><div class="nk-knob"></div></div>
@@ -212,6 +225,64 @@ function creerLecteur(cle: string, surErreur: () => void) {
   btn('mute').append(nkIcone(IC.vol));
   btn('qual').prepend(nkIcone(IC.qual));
   btn('fs').append(nkIcone(IC.fs));
+
+  /* --- loader initial & buffering --- */
+  const loaderEl = $('.nk-loader');
+  const loaderBg = $<HTMLImageElement>('.nk-loader-bg');
+  const loaderTxt = $('.nk-loader-txt');
+  const loaderNext = $<HTMLButtonElement>('.nk-loader-next');
+  if (opts?.poster) {
+    loaderBg.addEventListener('error', () => loaderBg.remove(), { once: true });
+    loaderBg.src = opts.poster;
+  } else {
+    loaderBg.remove();
+  }
+  if (opts?.label) loaderTxt.textContent = opts.label;
+  if (opts?.onNext) {
+    loaderNext.addEventListener('click', (e) => {
+      e.stopPropagation();
+      opts.onNext?.();
+    });
+  }
+  let pretInitial = false;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
+  let slowTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+    if (!pretInitial) {
+      loaderTxt.textContent = 'Connexion lente…';
+      if (opts?.onNext) loaderNext.hidden = false;
+    }
+  }, 10000);
+  const cacherLoader = () => {
+    if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
+    if (!pretInitial) {
+      pretInitial = true;
+      if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
+      loaderNext.hidden = true;
+      loaderEl.classList.remove('is-initial');
+    }
+    loaderEl.classList.remove('is-on');
+  };
+  const planifierSpinner = () => {
+    if (!pretInitial || video.ended) return;
+    if (waitTimer) clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => {
+      if (!video.ended) loaderEl.classList.add('is-on');
+    }, 250);
+  };
+  video.addEventListener('loadeddata', cacherLoader);
+  video.addEventListener('canplay', cacherLoader);
+  video.addEventListener('playing', cacherLoader);
+  video.addEventListener('seeked', cacherLoader);
+  video.addEventListener('waiting', planifierSpinner);
+  video.addEventListener('seeking', planifierSpinner);
+  video.addEventListener('ended', cacherLoader);
+  video.addEventListener('pause', () => {
+    if (pretInitial && !video.seeking && waitTimer) {
+      clearTimeout(waitTimer);
+      waitTimer = null;
+      loaderEl.classList.remove('is-on');
+    }
+  });
 
   /* --- barre --- */
   const dessiner = () => {
@@ -465,6 +536,8 @@ function creerLecteur(cle: string, surErreur: () => void) {
       if (minuterie) clearTimeout(minuterie);
       if (osdTimer) clearTimeout(osdTimer);
       if (reprendreTimer) clearTimeout(reprendreTimer);
+      if (waitTimer) clearTimeout(waitTimer);
+      if (slowTimer) clearTimeout(slowTimer);
       document.removeEventListener('keydown', onKey);
       memoriser();
       try { engine && engine.destroy(); } catch {}
@@ -480,8 +553,9 @@ if(player)createApp({setup(){
  const selected=ref(0),started=ref(false),error=ref(''),video=ref<HTMLVideoElement>();
  /* clé de reprise : type:source:slug:épisode — sinon tous les épisodes partagent la même position */
  let engine:any,run=0,lecteur:ReturnType<typeof creerLecteur>|null=null;
+ const lireItem=():any=>{try{return JSON.parse(player.dataset.item||'{}');}catch{return {};}};
  const cleReprise=()=>{
-  const conf:any=(()=>{try{return JSON.parse(player.dataset.item||'{}');}catch{return {};}})();
+  const conf=lireItem();
   /* l'épisode est dans l'URL : /regarder/{slug}/ep-{id} — sinon chaque épisode partagerait la même position */
   const ep=(location.pathname.match(/\/ep-(\d+)/)||[])[1]||'';
   return [conf.type||'x',conf.source||'x',conf.slug||location.pathname,ep].join(':');
@@ -500,17 +574,27 @@ if(player)createApp({setup(){
    selected.value+=1;
    error.value='';
    const next=servers[selected.value];
-   if(next&&direct(next))void launch();
+   if(next&&direct(next))void launch(true);
    else started.value=true;
   }else error.value=msg;
  };
- const launch=async()=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();
+ const launch=async(isFallback=false)=>{dispose();const generation=run;started.value=true;error.value='';await nextTick();
   const s=servers[selected.value];if(!s||!direct(s))return;
   /* Le cadre est rendu par Vue, mais son contenu nous appartient : on ne fait pas passer
      un nœud DOM dans le rendu (Vue le sérialiserait en [object Object]). */
   const cadre=player.querySelector<HTMLElement>('.theater-frame-box');
   if(!lecteur&&cadre){
-    lecteur=creerLecteur(cleReprise(),()=>fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.'));
+    const conf=lireItem();
+    const hasNext=selected.value+1<servers.length;
+    lecteur=creerLecteur(
+      cleReprise(),
+      ()=>fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.'),
+      {
+        poster:typeof conf.image==='string'?conf.image:'',
+        label:isFallback?'Changement de serveur…':'Chargement…',
+        onNext:hasNext?()=>fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.'):undefined,
+      }
+    );
     video.value=lecteur.video;
     cadre.append(lecteur.racine);
   }
@@ -556,7 +640,7 @@ if(player)createApp({setup(){
  return()=>{
   const s=servers[selected.value];if(!s)return h('p',{class:'source-warning'},'Aucun lecteur compatible disponible.');
   return[h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')))),
-h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:launch},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?null:h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
+h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:()=>launch(false)},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?null:h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
 
    error.value?h('p',{class:'source-warning',role:'status'},error.value):null,
    s.url.startsWith('http:')&&location.protocol==='https:'?h('p',{class:'source-warning'},'Ce serveur HTTP peut être bloqué sur une page HTTPS. Choisis un autre serveur.'):null,
