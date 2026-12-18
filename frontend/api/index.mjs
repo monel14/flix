@@ -339,6 +339,9 @@ function isValidHttpUrl(raw) {
   }
 }
 
+// Exposed for frontend/tests/api only; Vercel invokes the default export.
+export { detailLink, playbackLink, sitemapItemPath, parseRequestUrl, xmlEscape, hostBaseUrl, isValidHttpUrl };
+
 export default async function handler(req, res) {
   const { pathname, searchParams } = parseRequestUrl(req);
   const isRelay = pathname === '/backend/search';
