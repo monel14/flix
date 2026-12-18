@@ -24,6 +24,17 @@ L'application agrège à la volée le contenu de 3 sources majeures (`coflix.gol
 
 ---
 
+## 🧭 Déploiements
+
+| Partie | Code | Hébergement |
+|---|---|---|
+| API FastAPI et site historique (`noka-tv.xyz`) | racine du dépôt | PlanetHoster |
+| Frontend public (`nokatv.xyz`) | [`frontend/`](frontend/README.md) | Vercel, projet `nokatv-web` (fonction Node `frontend/api/index.mjs`) ; un point d'entrée PHP reste disponible en alternative |
+
+Le déploiement, les variables d'environnement et la politique SEO du frontend sont décrits dans [`frontend/README.md`](frontend/README.md). La suite de cette page concerne l'application FastAPI.
+
+---
+
 ## 🛠️ Stack Technique
 
 | Composant | Choix |
