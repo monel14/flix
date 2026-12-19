@@ -13,6 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
+from services.hls_proxy import inherit_vidzy_signature
+
 logger = logging.getLogger(__name__)
 
 _SENDVID_HOST_RE = re.compile(r"(?:^|\.)sendvid\.com$", re.IGNORECASE)
@@ -49,26 +51,12 @@ _VOEMBED_PATTERNS = (
     # certaines pages imbriquent l'URL dans une chaîne échappée
     re.compile(r'(https?://[^\s"\'<>\\]+\.m3u8[^\s"\'<>\\]*)', re.IGNORECASE),
 )
-# Sonde de disponibilité : autant de serveurs CDN en panne que de serveurs sains.
-# On ne sert un flux direct qu'après avoir touché le premier octet d'un segment.
-_PROBE_TIMEOUT = 5.0
-# vidzy (uXX.vidzy.org) répond en 20-45 s au premier octet : la sonde standard
-# le déclarait indisponible alors que le flux était sain. Budget dédié, plus large,
-# tout en restant borné pour ne pas bloquer la réponse de /playback.
-_PROBE_TIMEOUT_SLOW_HOSTS = {"vidzy": 30.0}
-# Budget TOTAL de l'enrichissement synchrone. `asyncio.gather` attend le plus
-# lent : sans plafond, un seul CDN lent (vidzy : 26-45 s) fait dépasser le
-# timeout de 25 s du client PHP et /regarder bascule en 503 une fois sur deux.
+# Même validation pour chaque flux direct HLS/MP4 : la sonde totale est bornée à 4 s.
+_PROBE_TIMEOUT = 4.0
+# Budget global de /playback : aucun extracteur lent ne peut retarder la réponse.
 ENRICH_BUDGET_SECONDS = 6.0
-# Hôtes servis EN PRIORITÉ sur le chemin critique : ils aboutissent en ~1,5 s
-# et ne doivent jamais être sacrifiés au profit d'un CDN lent. Mesuré : 3/3.
+# Priorité de réponse et d'attente : ces sources doivent rester disponibles d'abord.
 _RELIABLE_HOSTS = ("uqload", "voembed")
-# Hôtes pour lesquels la sonde est ignorée : la page d'embed répond en ~1 s
-# mais le CDN (uXX.vidzy.org) met 20-45 s au premier octet. Le flux est servi
-# en secours derrière uqload ; le lecteur (loader + fallback auto) gère l'échec.
-_SKIP_PROBE_HOSTS = {"vidzy"}
-# Hôtes pour lesquels la sonde ne doit pas condamner sur une lenteur.
-_LENIENT_PROBE_HOSTS = {"vidzy"}
 # Cache mémoire des extractions directes : évite de re-taper les pages d'embed
 # (et de re-sonder uqload/voembed) à chaque ouverture de /regarder.
 _DIRECT_CACHE_OK_TTL = 900.0
@@ -98,10 +86,9 @@ def _cache_set(key: str, value: tuple[str, str] | None) -> None:
         _DIRECT_CACHE.pop(next(iter(_DIRECT_CACHE)), None)
     ttl = _DIRECT_CACHE_OK_TTL if value is not None else _DIRECT_CACHE_FAIL_TTL
     _DIRECT_CACHE[key] = (time.monotonic() + ttl, value)
-_LENIENT_ATTEMPT_TIMEOUT = 8.0
-_LENIENT_ATTEMPTS = 3
-_LENIENT_BACKOFF = 0.4
 _PROBE_RANGE = "bytes=0-1023"
+_PROBE_MANIFEST_MAX_BYTES = 64 * 1024
+_PROBE_MEDIA_MAX_BYTES = 2 * 1024
 _PACKED_RE = re.compile(
     r"\}\('((?:\\'|[^'])+)',\s*(\d+),\s*(\d+),\s*'([^']+)'\.split\('\|'\)",
     re.DOTALL,
@@ -269,90 +256,126 @@ def parse_direct_stream(host_kind: str, html: str) -> tuple[str, str] | None:
     return None
 
 
+def _is_hls_manifest(response: httpx.Response | None) -> bool:
+    if response is None:
+        return False
+    body = response.text.lstrip("\ufeff \t\r\n")
+    first_line = body.splitlines()[0].strip() if body else ""
+    return first_line == "#EXTM3U"
+
+
+def _is_media_response(
+    response: httpx.Response | None, *, transport_stream: bool = False
+) -> bool:
+    """Écarte les pages/erreurs HTML renvoyées en 200 à la place d'un segment."""
+    if response is None or not response.content:
+        return False
+    content_type = response.headers.get("content-type", "").lower()
+    if any(marker in content_type for marker in (
+        "text/html", "application/xhtml+xml", "application/json", "text/json",
+        "application/vnd.apple.mpegurl", "application/x-mpegurl",
+    )):
+        return False
+    prefix = response.content[:64].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    if prefix.startswith((b"<", b"{", b"[")):
+        return False
+    if transport_stream or "mp2t" in content_type:
+        body = response.content
+        if len(body) < 188:
+            return False
+        checks = min(5, len(body) // 188)
+        return all(body[n * 188] == 0x47 for n in range(checks))
+    return True
+
+
 async def _probe_stream(
     stream_url: str,
     stream_type: str,
     client: httpx.AsyncClient,
     *,
-    lenient: bool = False,
+    referer: str = "",
 ) -> bool:
-    """Vrai si le flux répond réellement (segment joignable), faux sinon.
+    """Valide un flux en amont : manifeste HLS → playlist média → premier segment.
 
-    Extrait du seul manifeste n'est pas une preuve : certains nœuds CDN
-    renvoient 403 alors que l'URL a bien été extraite. On demande 1 Ko du
-    premier segment (`Range`), ce qui autorise un 206 sans coût notable.
-
-    `lenient` (hôtes notoirement lents, cf. _LENIENT_PROBE_HOSTS) : une lenteur
-    ne condamne plus le flux. Seul un refus explicite (4xx) ou cinq échecs
-    consécutifs le font. Un flux lent mais sain était jusqu'ici écarté, alors
-    qu'un flux mort renvoyait de toute façon une erreur : la distinction ne
-    coûte rien et évite de jeter des sources valides.
+    Un HTTP 200 seul ne suffit pas : les hébergeurs renvoient parfois une page
+    leurre/erreur avec ce statut. Chaque manifeste doit commencer par #EXTM3U,
+    et le premier segment ne doit pas être du HTML/JSON.
     """
-    if lenient:
-        return await _probe_stream_lenient(stream_url, stream_type)
+    base_headers = dict(_HEADERS)
+    if referer:
+        base_headers["Referer"] = referer
+        parts = urlsplit(referer)
+        if parts.scheme and parts.netloc:
+            base_headers["Origin"] = f"{parts.scheme}://{parts.netloc}"
 
-    async def _ok(url: str, headers: dict) -> httpx.Response | None:
+    async def _get(url: str, *, ranged: bool = False) -> httpx.Response | None:
+        headers = dict(base_headers)
+        if ranged:
+            headers["Range"] = _PROBE_RANGE
+        limit = _PROBE_MEDIA_MAX_BYTES if ranged else _PROBE_MANIFEST_MAX_BYTES
         try:
-            resp = await client.get(url, headers=headers)
+            # Stream and stop reading after a small prefix. Some origins ignore
+            # Range, so `client.get()` could otherwise download a whole movie.
+            stream_request = getattr(client, "stream", None)
+            if not callable(stream_request):
+                response = await client.get(url, headers=headers)
+                return response if response.status_code in (200, 206) else None
+
+            async with stream_request("GET", url, headers=headers) as upstream:
+                if upstream.status_code not in (200, 206):
+                    return None
+                body = bytearray()
+                async for chunk in upstream.aiter_bytes(chunk_size=4096):
+                    if not chunk:
+                        continue
+                    body.extend(chunk[:limit - len(body)])
+                    if len(body) >= limit:
+                        break
+                return httpx.Response(
+                    status_code=upstream.status_code,
+                    headers=upstream.headers,
+                    content=bytes(body),
+                )
         except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError):
             return None
-        return resp if resp.status_code in (200, 206) else None
 
     if stream_type != "hls":
-        return await _ok(stream_url, {**_HEADERS, "Range": _PROBE_RANGE}) is not None
+        return _is_media_response(await _get(stream_url, ranged=True))
 
-    master = await _ok(stream_url, dict(_HEADERS))
-    if master is None:
+    manifest_url = stream_url
+    manifest = await _get(manifest_url)
+    if not _is_hls_manifest(manifest):
         return False
-    try:
-        variant = _first_uri(master.text, stream_url)
+
+    # Certains fournisseurs imbriquent plusieurs manifests multi-débit.
+    for _ in range(4):
+        assert manifest is not None
+        if "#EXT-X-STREAM-INF:" not in manifest.text:
+            break
+        variant = _first_uri(manifest.text, manifest_url)
         if variant is None:
             return False
-        playlist = await _ok(variant, dict(_HEADERS))
-        if playlist is None:
+        variant = inherit_vidzy_signature(variant, manifest_url)
+        manifest = await _get(variant)
+        if not _is_hls_manifest(manifest):
             return False
-        segment = _first_uri(playlist.text, variant)
-        if segment is None:
-            return False
-        return await _ok(segment, {**_HEADERS, "Range": _PROBE_RANGE}) is not None
-    except Exception:
-        logger.debug("Sonde de flux échouée pour %s", stream_url, exc_info=True)
+        manifest_url = variant
+    else:
+        # Trop de manifests imbriqués : ne pas déclarer ce flux valide.
         return False
 
-
-async def _probe_stream_lenient(stream_url: str, stream_type: str) -> bool:
-    """Sonde tolérante pour les CDN lents (20-45 s au premier octet).
-
-    Politique : un refus explicite (4xx) sur le manifeste condamne le flux ;
-    une lenteur, une coupure ou un 5xx ne le font pas. Cinq tentatives
-    consécutives vers le manifeste avant de rendre un verdict négatif.
-    """
-    headers = {**_HEADERS, "Accept": "*/*", "Range": _PROBE_RANGE}
-    last_err: str | None = None
-    for _ in range(_LENIENT_ATTEMPTS):
-        probe_client = httpx.AsyncClient(timeout=_LENIENT_ATTEMPT_TIMEOUT, follow_redirects=True)
-        try:
-            resp = await asyncio.wait_for(
-                probe_client.get(stream_url, headers=headers),
-                timeout=_LENIENT_ATTEMPT_TIMEOUT,
-            )
-        except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError) as exc:
-            last_err = type(exc).__name__
-            await asyncio.sleep(_LENIENT_BACKOFF)
-            continue
-        finally:
-            if hasattr(probe_client, "aclose"):
-                await probe_client.aclose()
-        if 400 <= resp.status_code < 500:
-            logger.debug("Sonde stricte : %s refuse la requête (%d)", stream_url, resp.status_code)
-            return False
-        if resp.status_code in (200, 206):
-            # Le manifeste répond : le CDN est simplement lent, pas mort.
-            return True
-        last_err = f"HTTP {resp.status_code}"
-        await asyncio.sleep(_LENIENT_BACKOFF)
-    logger.debug("Sonde tolérante : %s reste muet (%s)", stream_url, last_err)
-    return False
+    assert manifest is not None
+    if not any(tag in manifest.text for tag in ("#EXTINF:", "#EXT-X-PART:")):
+        return False
+    segment = _first_media_uri(manifest.text, manifest_url)
+    if segment is None:
+        return False
+    segment = inherit_vidzy_signature(segment, manifest_url)
+    segment_path = urlsplit(segment).path.lower()
+    is_transport_stream = segment_path.endswith((".ts", ".m2ts"))
+    return _is_media_response(
+        await _get(segment, ranged=True), transport_stream=is_transport_stream
+    )
 
 
 def _first_uri(playlist: str, base: str) -> str | None:
@@ -362,6 +385,21 @@ def _first_uri(playlist: str, base: str) -> str | None:
     for line in playlist.splitlines():
         stripped = line.strip()
         if stripped and not stripped.startswith("#"):
+            return urljoin(base, stripped)
+    return None
+
+
+def _first_media_uri(playlist: str, base: str) -> str | None:
+    """Première URI de segment, y compris les parts LL-HLS, résolue en absolu."""
+    from urllib.parse import urljoin
+
+    for line in playlist.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#EXT-X-PART:"):
+            match = re.search(r'\bURI="([^"]+)"', stripped)
+            if match:
+                return urljoin(base, match.group(1))
+        elif stripped and not stripped.startswith("#"):
             return urljoin(base, stripped)
     return None
 
@@ -391,8 +429,8 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
         if client is not None:
             html = await _fetch(client)
         else:
-            # 4 s suffit pour la page d'embed elle-même (réponse en ~1,5 s) ;
-            # c'est la sonde qui a besoin de marge sur les CDN lents.
+            # La page d'embed a une borne propre de 10 s ; la sonde directe est
+            # limitée séparément à _PROBE_TIMEOUT juste après l'extraction.
             async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as own_client:
                 html = await _fetch(own_client)
     except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError):
@@ -408,26 +446,17 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
         _cache_set(target_url, None)
         return None
 
-    # Hôtes à CDN trop lent pour une sonde synchrone (vidzy) : on retourne
-    # l'URL extraite dès la lecture du HTML ; le lecteur gère le secours.
-    if host_kind in _SKIP_PROBE_HOSTS:
-        _cache_set(target_url, parsed)
-        return parsed
-
-    # Dernier verrou : le flux doit répondre maintenant, pas seulement exister.
+    # Même verrou pour chaque hébergeur : un HLS n'est mis en cache « valide »
+    # qu'après lecture du master, d'une playlist média et d'un segment binaire.
     stream_url, stream_type = parsed
     try:
-        _budget = _PROBE_TIMEOUT_SLOW_HOSTS.get(host_kind, _PROBE_TIMEOUT)
         probe_client = client or httpx.AsyncClient(
-            timeout=_budget, follow_redirects=True
+            timeout=_PROBE_TIMEOUT, follow_redirects=True
         )
         try:
             ok = await asyncio.wait_for(
-                _probe_stream(
-                    stream_url, stream_type, probe_client,
-                    lenient=host_kind in _LENIENT_PROBE_HOSTS,
-                ),
-                timeout=_budget,
+                _probe_stream(stream_url, stream_type, probe_client, referer=referer),
+                timeout=_PROBE_TIMEOUT,
             )
         finally:
             if client is None and hasattr(probe_client, "aclose"):
@@ -446,35 +475,40 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
     if not targets:
         return servers
 
-    # 4 s serait trop court pour vidzy (cf. _PROBE_TIMEOUT_SLOW_HOSTS) ; la borne
-    # réelle reste le wait_for de _probe_stream, par hôte.
-    # Deux vagues, pas une : les hôtes fiables (uqload, voembed — ~1,5 s) d'abord,
-    # les autres ensuite avec le temps restant. `gather` seul attendait le plus
-    # lent et faisait perdre les flux rapides au passage.
+    # Tous démarrent en parallèle, mais on collecte d'abord les hôtes fiables.
+    # Le budget global de 6 s est suivi d'une annulation des tâches restantes.
     async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
-        extract_taches: list[tuple[int, asyncio.Task]] = []
-        for idx, s in targets:
-            extract_taches.append((idx, asyncio.ensure_future(extract_direct_stream(s["url"], client=client))))
+        tasks: list[tuple[int, str, asyncio.Task]] = []
+        for idx, server in targets:
+            host_kind = identify_host(server.get("url", "")) or ""
+            task = asyncio.create_task(extract_direct_stream(server["url"], client=client))
+            tasks.append((idx, host_kind, task))
 
-        fiables = [(i, tk) for i, tk in extract_taches
-                   if (identify_host(next(s["url"] for j, s in targets if j == i)) or "") in _RELIABLE_HOSTS]
-        autres = [(i, tk) for i, tk in extract_taches if (i, tk) not in fiables]
-
+        reliable = [item for item in tasks if item[1] in _RELIABLE_HOSTS]
+        others = [item for item in tasks if item[1] not in _RELIABLE_HOSTS]
         extraction: dict[int, tuple[str, str]] = {}
-        if fiables:
-            finis, _ = await asyncio.wait([tk for _, tk in fiables], timeout=ENRICH_BUDGET_SECONDS)
-            for i, tk in fiables:
-                if tk in finis and not tk.cancelled() and tk.exception() is None and tk.result():
-                    extraction[i] = tk.result()
-        if autres:
-            restant = max(1.0, ENRICH_BUDGET_SECONDS - 2.0)
-            finis, en_cours = await asyncio.wait([tk for _, tk in autres], timeout=restant)
-            for i, tk in autres:
-                if tk in finis and not tk.cancelled() and tk.exception() is None and tk.result():
-                    extraction[i] = tk.result()
-            for _, tk in autres:
-                if not tk.done():
-                    tk.cancel()
+        deadline = asyncio.get_running_loop().time() + ENRICH_BUDGET_SECONDS
+
+        for group in (reliable, others):
+            waiting = [task for _, _, task in group if not task.done()]
+            remaining = max(0.0, deadline - asyncio.get_running_loop().time())
+            if waiting and remaining > 0:
+                await asyncio.wait(waiting, timeout=remaining)
+            for idx, _, task in group:
+                if not task.done() or task.cancelled():
+                    continue
+                try:
+                    result = task.result()
+                except Exception:
+                    continue
+                if isinstance(result, tuple):
+                    extraction[idx] = result
+
+        pending = [task for _, _, task in tasks if not task.done()]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
     extracted = [extraction.get(idx) for idx, _ in targets]
 

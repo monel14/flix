@@ -37,6 +37,13 @@ def test_prepare_servers_proxifies_current_vidzy_hls():
     assert out[0]["server_link"] == url
 
 
+def test_prepare_servers_proxifies_vidzy_hls2():
+    url = "https://u14.vidzy.org/hls2/otkceq7ytkeo/master.m3u8?s=sig&e=1797656237"
+    out = prepare_servers([{"server_name": "Vidzy (Direct)", "server_link": url, "server_type": "hls"}])
+    assert out[0]["player_src"].startswith("/hls/")
+    assert out[0]["server_link"] == url
+
+
 def test_prepare_servers_leaves_open_cdn_alone():
     url = "https://cdn.example.com/video/master.m3u8"
     out = prepare_servers([{"server_name": "CDN", "server_link": url, "server_type": "hls"}])

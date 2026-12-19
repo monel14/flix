@@ -61,29 +61,150 @@ def test_parse_direct_stream_vidzy():
     assert parse_direct_stream("vidzy", "<html>rien</html>") is None
 
 
-def test_probe_lenient_accepte_un_flux_lent(monkeypatch):
-    """Un 200 lent ne doit pas condamner le flux ; un 403 doit le condamner."""
+def test_probe_hls_rejects_http_200_decoys_and_checks_segment(monkeypatch):
     import services.stream_extractor as se
 
+    ts = b"".join(b"\x47" + bytes(187) for _ in range(5))
+
     class _Rep:
-        def __init__(self, code):
-            self.status_code = code
+        def __init__(self, status, body, content_type="application/vnd.apple.mpegurl"):
+            self.status_code = status
+            self.text = body if isinstance(body, str) else ""
+            self.content = body.encode() if isinstance(body, str) else body
+            self.headers = {"content-type": content_type}
 
     class _Client:
-        def __init__(self, code):
-            self.code = code
+        def __init__(self, bad_segment=False, bad_master=False):
+            self.calls = []
+            self.bad_segment = bad_segment
+            self.bad_master = bad_master
 
-        async def get(self, *a, **k):
-            return _Rep(self.code)
+        async def get(self, url, headers=None):
+            self.calls.append((url, headers or {}))
+            if url.endswith("master.m3u8"):
+                body = "<html>fake master</html>" if self.bad_master else (
+                    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\nvariant.m3u8\n"
+                )
+                ctype = "text/html" if self.bad_master else "application/vnd.apple.mpegurl"
+                return _Rep(200, body, ctype)
+            if url.endswith("variant.m3u8"):
+                return _Rep(200, "#EXTM3U\n#EXTINF:10,\nseg.ts\n")
+            if self.bad_segment:
+                return _Rep(200, "<html>fake segment</html>", "application/octet-stream")
+            return _Rep(206, ts, "application/octet-stream")
 
-    async def run(code):
-        monkeypatch.setattr(se.httpx, "AsyncClient", lambda **k: _Client(code))
-        return await se._probe_stream_lenient("https://u14.vidzy.org/x/master.m3u8", "hls")
+    good = _Client()
+    assert asyncio.run(se._probe_stream("https://cdn.example/master.m3u8", "hls", good)) is True
+    assert len(good.calls) == 3
+    assert good.calls[-1][1]["Range"] == "bytes=0-1023"
 
-    assert asyncio.run(run(200)) is True
-    assert asyncio.run(run(206)) is True
-    assert asyncio.run(run(403)) is False
+    fake_media = _Client(bad_segment=True)
+    assert asyncio.run(se._probe_stream("https://cdn.example/master.m3u8", "hls", fake_media)) is False
 
+    fake_master = _Client(bad_master=True)
+    assert asyncio.run(se._probe_stream("https://cdn.example/master.m3u8", "hls", fake_master)) is False
+    assert len(fake_master.calls) == 1
+
+
+def test_probe_hls_streaming_client_follows_three_nested_variants():
+    import httpx
+    import services.stream_extractor as se
+
+    ts = b"".join(b"\x47" + bytes(187) for _ in range(5))
+    calls = []
+
+    def respond(request):
+        url = str(request.url)
+        calls.append((url, request.headers))
+        if url.endswith("master.m3u8"):
+            body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel1.m3u8\n"
+            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+        if url.endswith("level1.m3u8"):
+            body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel2.m3u8\n"
+            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+        if url.endswith("level2.m3u8"):
+            body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel3.m3u8\n"
+            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+        if url.endswith("level3.m3u8"):
+            body = "#EXTM3U\n#EXTINF:10,\nsegment.ts\n"
+            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+        return httpx.Response(206, headers={"content-type": "application/octet-stream"}, content=ts)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            return await se._probe_stream("https://cdn.example/master.m3u8", "hls", client)
+
+    assert asyncio.run(run()) is True
+    assert len(calls) == 5
+    assert calls[-1][0] == "https://cdn.example/segment.ts"
+    assert calls[-1][1]["range"] == "bytes=0-1023"
+
+
+def test_probe_non_hls_stream_reads_only_a_bounded_prefix():
+    import services.stream_extractor as se
+
+    class _Response:
+        status_code = 200
+        headers = {"content-type": "video/mp4"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def aiter_bytes(self, chunk_size=4096):
+            yield b"x" * chunk_size  # server ignores Range and keeps sending data
+            raise AssertionError("probe read beyond its prefix limit")
+
+    class _Client:
+        def __init__(self):
+            self.calls = []
+
+        def stream(self, method, url, headers=None):
+            self.calls.append((method, url, headers or {}))
+            return _Response()
+
+    client = _Client()
+    ok = asyncio.run(se._probe_stream("https://cdn.example/movie.mp4", "mp4", client))
+    assert ok is True
+    assert client.calls[0][0] == "GET"
+    assert client.calls[0][2]["Range"] == "bytes=0-1023"
+
+
+def test_probe_vidzy_propagates_signature_to_child_and_segment():
+    import services.stream_extractor as se
+
+    master = "https://u14.vidzy.org/hls/episode/master.m3u8?s=tok123&e=1797656237"
+    ts = b"".join(b"\x47" + bytes(187) for _ in range(5))
+
+    class _Rep:
+        def __init__(self, body, content_type="application/vnd.apple.mpegurl", status=200):
+            self.status_code = status
+            self.text = body if isinstance(body, str) else ""
+            self.content = body.encode() if isinstance(body, str) else body
+            self.headers = {"content-type": content_type}
+
+    class _Client:
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, url, headers=None):
+            self.calls.append((url, headers or {}))
+            if url == master:
+                return _Rep("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\nv_hd/index.m3u8\n")
+            if "index.m3u8" in url:
+                return _Rep("#EXTM3U\n#EXTINF:10,\nseg0000.ts\n")
+            return _Rep(ts, "application/octet-stream", 206)
+
+    client = _Client()
+    ok = asyncio.run(se._probe_stream(master, "hls", client, referer="https://vidzy.org/"))
+    assert ok is True
+    assert len(client.calls) == 3
+    for url, headers in client.calls[1:]:
+        assert "s=tok123&e=1797656237" in url
+    assert all(headers.get("Referer") == "https://vidzy.org/" for _, headers in client.calls)
+    assert all(headers.get("Origin") == "https://vidzy.org" for _, headers in client.calls)
 
 def test_parse_direct_stream_sendvid_vidmoly_uqload():
     sendvid_html = '<video><source src="https://cdn.sendvid.com/video.mp4?token=1" type="video/mp4"></video>'
@@ -161,11 +282,12 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
     assert enriched[3]["type"] == "mp4"
 
 
-def test_extract_direct_stream_vidzy_skips_blocking_probe(monkeypatch):
+def test_extract_direct_stream_vidzy_runs_the_validator(monkeypatch):
     import services.stream_extractor as se
 
     se.clear_direct_cache()
     html = r'<script>var TOK="sig-test",EXP="1797656237",SRC="https:\/\/u14.vidzy.org\/hls\/abc\/master.m3u8?s=sig-test&e=1797656237";</script>'
+    calls = []
 
     class _Rep:
         status_code = 200
@@ -175,41 +297,74 @@ def test_extract_direct_stream_vidzy_skips_blocking_probe(monkeypatch):
         async def get(self, *a, **k):
             return _Rep()
 
-    async def boom(*a, **k):
-        raise AssertionError("_probe_stream ne doit pas être appelé pour vidzy")
+    async def valid(url, stream_type, client, *, referer=""):
+        calls.append((url, stream_type, referer))
+        return True
 
-    monkeypatch.setattr(se, "_probe_stream", boom)
+    monkeypatch.setattr(se, "_probe_stream", valid)
     res = asyncio.run(se.extract_direct_stream("https://vidzy.org/embed-abc.html", client=_Client()))
     assert res == ("https://u14.vidzy.org/hls/abc/master.m3u8?s=sig-test&e=1797656237", "hls")
+    assert calls == [(res[0], "hls", "https://vidzy.org/")]
     se.clear_direct_cache()
 
-
-def test_extract_direct_stream_caches_results(monkeypatch):
+def test_extract_direct_stream_non_vidzy_hls_uses_shared_validator(monkeypatch):
     import services.stream_extractor as se
 
     se.clear_direct_cache()
-    calls = {"n": 0}
+    html = 'player.setup({sources: [{file:"https://edge.vidmoly.to/hls/master.m3u8"}]});'
+    calls = []
 
     class _Rep:
         status_code = 200
-        text = '<script>var RU="https://u14.vidzy.org/hls2/s/cache/master.m3u8";</script>'
+        text = html
 
     class _Client:
         async def get(self, *a, **k):
-            calls["n"] += 1
             return _Rep()
 
+    async def valid(url, stream_type, client, *, referer=""):
+        calls.append((url, stream_type, referer))
+        return True
+
+    monkeypatch.setattr(se, "_probe_stream", valid)
+    res = asyncio.run(se.extract_direct_stream("https://vidmoly.to/embed-abc.html", client=_Client()))
+    assert res == ("https://edge.vidmoly.to/hls/master.m3u8", "hls")
+    assert calls == [(res[0], "hls", "https://vidmoly.to/")]
+    se.clear_direct_cache()
+
+
+def test_extract_direct_stream_caches_only_validated_results(monkeypatch):
+    import services.stream_extractor as se
+
+    se.clear_direct_cache()
+    calls = {"fetch": 0, "probe": 0}
+    html = r'<script>var TOK="sig-test",EXP="1797656237",SRC="https:\/\/u14.vidzy.org\/hls\/cache\/master.m3u8?s=sig-test&e=1797656237";</script>'
+
+    class _Rep:
+        status_code = 200
+        text = html
+
+    class _Client:
+        async def get(self, *a, **k):
+            calls["fetch"] += 1
+            return _Rep()
+
+    async def valid(*a, **k):
+        calls["probe"] += 1
+        return True
+
+    monkeypatch.setattr(se, "_probe_stream", valid)
     url = "https://vidzy.org/embed-cache.html"
+    expected = ("https://u14.vidzy.org/hls/cache/master.m3u8?s=sig-test&e=1797656237", "hls")
     first = asyncio.run(se.extract_direct_stream(url, client=_Client()))
     second = asyncio.run(se.extract_direct_stream(url, client=_Client()))
-    assert first == second == ("https://u14.vidzy.org/hls2/s/cache/master.m3u8", "hls")
-    assert calls["n"] == 1
+    assert first == second == expected
+    assert calls == {"fetch": 1, "probe": 1}
 
     se.clear_direct_cache()
     asyncio.run(se.extract_direct_stream(url, client=_Client()))
-    assert calls["n"] == 2
+    assert calls == {"fetch": 2, "probe": 2}
     se.clear_direct_cache()
-
 
 def test_resolve_server_name_replaces_generic_names():
     inner = base64.urlsafe_b64encode(b"https://uqload.vc/embed-abc.html").decode().rstrip("=")

@@ -168,6 +168,15 @@ def test_rewrite_vidzy_propagates_signature_to_playlist_and_segments():
     assert parse_qs(urlsplit(segment_url).query) == {"s": ["token123"], "e": ["1797656237"]}
 
 
+def test_rewrite_vidzy_hls2_propagates_signature():
+    master_url = "https://u14.vidzy.org/hls2/episode/master.m3u8?s=token456&e=1797656237"
+    rewritten = hp.rewrite_playlist("#EXTM3U\nchild/segment.ts\n", master_url)
+    ref = re.search(r"/hls/([A-Za-z0-9_-]+)/([0-9a-f]{16})", rewritten)
+    assert ref is not None
+    target = hp.decode_url(ref.group(1))
+    assert target == "https://u14.vidzy.org/hls2/episode/child/segment.ts?s=token456&e=1797656237"
+
+
 def test_vidzy_signature_is_not_leaked_to_foreign_hosts():
     master_url = "https://u14.vidzy.org/hls/otkceq7ytkeo/master.m3u8?s=secret-token&e=1797656237"
     foreign = "https://evil.example/hls/segment.ts"
