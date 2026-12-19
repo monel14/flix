@@ -40,10 +40,16 @@ def test_identify_host_vidzy():
 
 
 def test_parse_direct_stream_vidzy():
-    # Structure réelle relevée sur vidzy.org : le master est dans `var RU`.
-    vrai = '<script>(function(){var RU="https://u14.vidzy.org/hls2/s/otkceq7ytkeo_n/master.m3u8";var o=document.getElementById("fsrec");})();</script>'
-    assert parse_direct_stream("vidzy", vrai) == (
+    # Ancien format : le master est dans `var RU`.
+    ancien = '<script>(function(){var RU="https://u14.vidzy.org/hls2/s/otkceq7ytkeo_n/master.m3u8";})();</script>'
+    assert parse_direct_stream("vidzy", ancien) == (
         "https://u14.vidzy.org/hls2/s/otkceq7ytkeo_n/master.m3u8",
+        "hls",
+    )
+    # Format live : SRC est une chaîne JS avec slashs échappés et signature s/e.
+    actuel = r'<script>var TOK="sig-test",EXP="1797656237",SRC="https:\/\/u14.vidzy.org\/hls\/otkceq7ytkeo\/master.m3u8?s=sig-test&e=1797656237";</script>'
+    assert parse_direct_stream("vidzy", actuel) == (
+        "https://u14.vidzy.org/hls/otkceq7ytkeo/master.m3u8?s=sig-test&e=1797656237",
         "hls",
     )
     # repli générique : toute URL .m3u8 entre guillemets
@@ -159,7 +165,7 @@ def test_extract_direct_stream_vidzy_skips_blocking_probe(monkeypatch):
     import services.stream_extractor as se
 
     se.clear_direct_cache()
-    html = '<script>var RU="https://u14.vidzy.org/hls2/s/abc/master.m3u8";</script>'
+    html = r'<script>var TOK="sig-test",EXP="1797656237",SRC="https:\/\/u14.vidzy.org\/hls\/abc\/master.m3u8?s=sig-test&e=1797656237";</script>'
 
     class _Rep:
         status_code = 200
@@ -174,7 +180,7 @@ def test_extract_direct_stream_vidzy_skips_blocking_probe(monkeypatch):
 
     monkeypatch.setattr(se, "_probe_stream", boom)
     res = asyncio.run(se.extract_direct_stream("https://vidzy.org/embed-abc.html", client=_Client()))
-    assert res == ("https://u14.vidzy.org/hls2/s/abc/master.m3u8", "hls")
+    assert res == ("https://u14.vidzy.org/hls/abc/master.m3u8?s=sig-test&e=1797656237", "hls")
     se.clear_direct_cache()
 
 

@@ -1,4 +1,4 @@
-"""Extraction optionnelle de flux directs (.m3u8/.mp4) pour Vidmoly, Sendvid et Uqload.
+"""Extraction optionnelle de flux directs pour les hébergeurs pris en charge.
 
 En cas d'échec, de blocage ou de timeout, l'URL embed d'origine reste intacte.
 """
@@ -21,8 +21,8 @@ _UQLOAD_HOST_RE = re.compile(r"(?:^|\.)uqload\.[a-z]{2,6}$", re.IGNORECASE)
 # voembed (et ses miroirs *.vmptp.online) sert un master HLS en clair dans le
 # HTML de l'embed, avec CORS `*` et sans verrou d'origine : aucun proxy requis.
 _VOEMBED_HOST_RE = re.compile(r"(?:^|\.)voembed\.[a-z]{2,6}$", re.IGNORECASE)
-# vidzy.org : master HLS en clair dans le HTML (`var RU="https://u14.vidzy.org/.../master.m3u8"`).
-# Pas de verrou d'origine ni de CORS : le proxy /hls/ est obligatoire côté navigateur.
+# vidzy.org : SRC HLS signé dans le HTML (URL parfois échappée en `https:\/\/`).
+# Le player signe aussi chaque URI /hls/ enfant : le proxy doit propager s/e.
 _VIDZY_HOST_RE = re.compile(r"(?:^|\.)vidzy\.[a-z]{2,6}$", re.IGNORECASE)
 
 _SENDVID_PATTERNS = (
@@ -39,6 +39,7 @@ _UQLOAD_PATTERNS = (
     re.compile(r'(https?://[^\s"\'<>]+/(?:v\.mp4|master\.m3u8)[^\s"\'<>]*)', re.IGNORECASE),
 )
 _VIDZY_PATTERNS = (
+    re.compile(r'\bSRC\s*=\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
     re.compile(r'var\s+RU\s*=\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
     re.compile(r'["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', re.IGNORECASE),
 )
@@ -208,7 +209,7 @@ def resolve_server_name(raw_name: str, url: str) -> str:
 
 
 def identify_host(url: str) -> str | None:
-    """Retourne 'sendvid', 'vidmoly', 'uqload' ou None si l'hôte n'est pas géré.
+    """Retourne le type d'un hébergeur pris en charge, ou None si inconnu.
 
     Note : uqload a été réactivé. Le flux renvoyé par parse_direct_stream est
     un master HLS multi-débit SANS verrou d'origine : CORS `*`, lisible sans
@@ -237,6 +238,10 @@ def parse_direct_stream(host_kind: str, html: str) -> tuple[str, str] | None:
     """Extrait (url_directe, type_flux) depuis le HTML d'un embed supporté."""
     if not html:
         return None
+    if host_kind == "vidzy":
+        # Le lecteur actuel stocke l'URL dans `SRC` sous forme JS/JSON échappée.
+        # Normaliser les slashs avant l'extraction, sans toucher aux autres hôtes.
+        html = html.replace("\\/", "/")
     if host_kind in ("vidmoly", "uqload") and "split('|')" in html:
         html = _unpack_packed_js(html)
     if host_kind == "sendvid":
@@ -362,7 +367,7 @@ def _first_uri(playlist: str, base: str) -> str | None:
 
 
 async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None = None) -> tuple[str, str] | None:
-    """Récupère l'URL directe (.mp4/.m3u8) pour Sendvid, Vidmoly ou Uqload, ou None."""
+    """Récupère un flux direct pris en charge, ou None si l'extraction échoue."""
     target_url = unwrap_embed_url(embed_url)
     host_kind = identify_host(target_url)
     if host_kind is None:

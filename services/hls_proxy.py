@@ -2,8 +2,9 @@
 
 Pourquoi ce module existe
 -------------------------
-uqload protège ses flux par **referer**, pas par CORS (contrairement à vidzy
-qui verrouille par licence). Mesuré le 2026-12-09 sur un flux réel :
+uqload protège ses flux par **referer**. Vidzy signe ses playlists et segments
+avec les paramètres `s` et `e` présents dans l'URL du master : le proxy les
+recopie sur les URI HLS enfants. Contrôle uqload du 2026-12-09 :
 
     GET master.m3u8   Referer: https://uqload.vc/   -> 200, vrai master
     GET master.m3u8   Referer: https://nokatv.xyz/  -> 302 /taunt/promo/master.m3u8
@@ -41,7 +42,7 @@ import hashlib
 import hmac
 import os
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 # Hôtes de diffusion autorisés (CDN des hébergeurs supportés).
 _ALLOWED_PATTERNS = (
@@ -145,11 +146,52 @@ def proxy_path(url: str) -> str:
     return f"/hls/{token}/{sign_path(token)}"
 
 
+def _inherit_vidzy_signature(url: str, base_url: str) -> str:
+    """Recopie s/e du master sur les URI `/hls/` enfant de Vidzy.
+
+    Le player Vidzy utilise un hook XHR pour ajouter ces paramètres à chaque
+    requête. Une fois les playlists servies par notre proxy, c'est à nous de
+    conserver cette signature quand une URI relative est résolue.
+    """
+    try:
+        base = urlsplit(base_url)
+        target = urlsplit(url)
+    except ValueError:
+        return url
+
+    if (
+        host_family(base.hostname or "") != "vidzy"
+        or host_family(target.hostname or "") != "vidzy"
+    ):
+        return url
+    if "/hls/" not in base.path.lower() or "/hls/" not in target.path.lower():
+        return url
+
+    inherited = [
+        (key, value)
+        for key, value in parse_qsl(base.query, keep_blank_values=True)
+        if key in {"s", "e"}
+    ]
+    if not inherited:
+        return url
+
+    pairs = parse_qsl(target.query, keep_blank_values=True)
+    present = {key for key, _ in pairs}
+    for key, value in inherited:
+        if key not in present:
+            pairs.append((key, value))
+            present.add(key)
+    return urlunsplit(
+        (target.scheme, target.netloc, target.path, urlencode(pairs), target.fragment)
+    )
+
+
 def rewrite_playlist(playlist: str, base_url: str) -> str:
-    """Réécrit un manifeste HLS : chaque URI pointe désormais vers notre proxy.
+    """Réécrit un manifeste HLS : chaque URI autorisée pointe vers notre proxy.
 
     Les lignes `#EXT-X-MEDIA:...URI="..."` et les lignes d'URI nues sont
-    traitées. Les autres balises sont conservées telles quelles.
+    traitées. Pour Vidzy, la signature `s/e` du master est propagée aux playlists
+    et segments enfants sous `/hls/`. Les autres balises restent inchangées.
     """
     from urllib.parse import urljoin
 
@@ -163,6 +205,7 @@ def rewrite_playlist(playlist: str, base_url: str) -> str:
             # URI= dans les balises #EXT-X-MEDIA / #EXT-X-MAP / #EXT-X-KEY
             def _sub(m: re.Match) -> str:
                 absolute = urljoin(base_url, m.group(2))
+                absolute = _inherit_vidzy_signature(absolute, base_url)
                 if not sanitize_upstream(absolute):
                     return m.group(0)
                 return f'{m.group(1)}{proxy_path(absolute)}{m.group(3)}'
@@ -171,6 +214,7 @@ def rewrite_playlist(playlist: str, base_url: str) -> str:
             out_lines.append(line)
             continue
         absolute = urljoin(base_url, stripped)
+        absolute = _inherit_vidzy_signature(absolute, base_url)
         if not sanitize_upstream(absolute):
             out_lines.append(line)
             continue

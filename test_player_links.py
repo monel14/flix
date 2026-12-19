@@ -28,6 +28,15 @@ def test_prepare_servers_proxifies_uqload_stream():
     assert out[0]["server_link"] == url   # l'URL brute reste disponible
 
 
+def test_prepare_servers_proxifies_current_vidzy_hls():
+    """Vidzy signe aussi les URI enfants de son nouveau chemin /hls/."""
+    url = "https://u14.vidzy.org/hls/otkceq7ytkeo/master.m3u8?s=sig&e=1797656237"
+    out = prepare_servers([{"server_name": "Vidzy (Direct)", "server_link": url, "server_type": "hls"}])
+    assert out[0]["is_direct"] is True
+    assert out[0]["player_src"].startswith("/hls/")
+    assert out[0]["server_link"] == url
+
+
 def test_prepare_servers_leaves_open_cdn_alone():
     url = "https://cdn.example.com/video/master.m3u8"
     out = prepare_servers([{"server_name": "CDN", "server_link": url, "server_type": "hls"}])

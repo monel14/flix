@@ -1,5 +1,7 @@
 """Tests du proxy HLS : anti-hotlink, signature, réécriture, sécurité."""
 import base64
+import re
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -139,6 +141,40 @@ def test_rewrite_playlist_handles_relative_uris():
     assert hp.decode_url(token) == (
         "https://strm15.uqload.vc/hls2/04/06454/abc_,l,n,h,.urlset/seg-1-v1-a1.ts"
     )
+
+
+def test_rewrite_vidzy_propagates_signature_to_playlist_and_segments():
+    master_url = "https://u14.vidzy.org/hls/otkceq7ytkeo/master.m3u8?s=token123&e=1797656237"
+    master = (
+        '#EXTM3U\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="Français",URI="audio/index.m3u8"\n'
+        '#EXT-X-STREAM-INF:BANDWIDTH=123000\n'
+        'v_hd/index.m3u8\n'
+    )
+    rewritten = hp.rewrite_playlist(master, master_url)
+    refs = re.findall(r"/hls/([A-Za-z0-9_-]+)/([0-9a-f]{16})", rewritten)
+    targets = [hp.decode_url(token) for token, _ in refs]
+    assert len(targets) == 2
+    for target in targets:
+        assert parse_qs(urlsplit(target).query) == {"s": ["token123"], "e": ["1797656237"]}
+
+    variant = next(target for target in targets if target.endswith("v_hd/index.m3u8?s=token123&e=1797656237"))
+    child_playlist = "#EXTM3U\n#EXTINF:10,\nseg-0001.ts\n"
+    rewritten_child = hp.rewrite_playlist(child_playlist, variant)
+    child_ref = re.search(r"/hls/([A-Za-z0-9_-]+)/([0-9a-f]{16})", rewritten_child)
+    assert child_ref is not None
+    segment_url = hp.decode_url(child_ref.group(1))
+    assert urlsplit(segment_url).path.endswith("/v_hd/seg-0001.ts")
+    assert parse_qs(urlsplit(segment_url).query) == {"s": ["token123"], "e": ["1797656237"]}
+
+
+def test_vidzy_signature_is_not_leaked_to_foreign_hosts():
+    master_url = "https://u14.vidzy.org/hls/otkceq7ytkeo/master.m3u8?s=secret-token&e=1797656237"
+    foreign = "https://evil.example/hls/segment.ts"
+    out = hp.rewrite_playlist(f"#EXTM3U\n{foreign}\n", master_url)
+    assert foreign in out
+    assert "secret-token" not in out
+    assert "1797656237" not in out
 
 
 def test_rewrite_playlist_leaves_foreign_uris_untouched():

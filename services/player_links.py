@@ -96,8 +96,11 @@ def proxy_target(server: dict) -> str | None:
     if detect_stream_type(link, declared) not in DIRECT_TYPES:
         return None
     target = unwrap_embed_url(link)
-    family = host_family(_hostname(target))
-    if family == "uqload" or (family == "vidzy" and "/hls2/" in target):
+    target_parts = urlsplit(target)
+    family = host_family(target_parts.hostname or "")
+    path = target_parts.path.lower()
+    vidzy_hls_path = family == "vidzy" and ("/hls/" in path or "/hls2/" in path)
+    if family == "uqload" or vidzy_hls_path:
         return proxy_path(link)
     # voembed : le CDN verrouille les segments sur l'IP qui a forgé le jeton.
     # L'extracteur forge depuis le serveur, donc le navigateur doit repasser
