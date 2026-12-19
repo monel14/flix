@@ -107,27 +107,34 @@ def test_probe_hls_rejects_http_200_decoys_and_checks_segment(monkeypatch):
 
 
 def test_probe_hls_streaming_client_follows_three_nested_variants():
+    import gzip
     import httpx
     import services.stream_extractor as se
 
     ts = b"".join(b"\x47" + bytes(187) for _ in range(5))
     calls = []
 
+    def manifest(body):
+        return httpx.Response(
+            200,
+            headers={
+                "content-type": "application/vnd.apple.mpegurl",
+                "content-encoding": "gzip",
+            },
+            content=gzip.compress(body.encode()),
+        )
+
     def respond(request):
         url = str(request.url)
         calls.append((url, request.headers))
         if url.endswith("master.m3u8"):
-            body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel1.m3u8\n"
-            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+            return manifest("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel1.m3u8\n")
         if url.endswith("level1.m3u8"):
-            body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel2.m3u8\n"
-            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+            return manifest("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel2.m3u8\n")
         if url.endswith("level2.m3u8"):
-            body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel3.m3u8\n"
-            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+            return manifest("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlevel3.m3u8\n")
         if url.endswith("level3.m3u8"):
-            body = "#EXTM3U\n#EXTINF:10,\nsegment.ts\n"
-            return httpx.Response(200, headers={"content-type": "application/vnd.apple.mpegurl"}, text=body)
+            return manifest("#EXTM3U\n#EXTINF:10,\nsegment.ts\n")
         return httpx.Response(206, headers={"content-type": "application/octet-stream"}, content=ts)
 
     async def run():

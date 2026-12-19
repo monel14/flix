@@ -331,9 +331,17 @@ async def _probe_stream(
                     body.extend(chunk[:limit - len(body)])
                     if len(body) >= limit:
                         break
+                # `aiter_bytes()` returns decoded content. Drop transport
+                # headers that describe the original compressed/wire body, or
+                # consumers may try to decompress the prefix a second time.
+                response_headers = {
+                    name: value
+                    for name, value in upstream.headers.items()
+                    if name.lower() not in {"content-encoding", "content-length", "transfer-encoding"}
+                }
                 return httpx.Response(
                     status_code=upstream.status_code,
-                    headers=upstream.headers,
+                    headers=response_headers,
                     content=bytes(body),
                 )
         except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError):
