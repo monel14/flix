@@ -398,8 +398,8 @@ function creerLecteur(
   function construireMenu() {
     const opts = $('.nk-opts');
     opts.replaceChildren();
-    const levels: any[] = (engine && engine.levels) || [];
-    const manuel: number = engine ? (engine.autoLevelEnabled ? -1 : engine.currentLevel) : -1;
+    const levels: any[] = (engine && Array.isArray(engine.levels)) ? engine.levels : [];
+    const manuel: number = engine ? (engine.autoLevelEnabled ? -1 : (typeof engine.manualLevel === 'number' ? engine.manualLevel : engine.currentLevel)) : -1;
     const entree = (label: string, sous: string, actif: boolean, action: () => void) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -412,19 +412,33 @@ function creerLecteur(
       opts.append(b);
     };
     levels.forEach((n, idx) => {
+      if (!n) return;
       const kbps = Math.round((n.bitrate || 0) / 1000);
       const label = (n.height ? n.height + 'p' : n.name) || '—';
       entree(label, kbps ? kbps + ' kbps' : '', manuel === idx, () => {
-        if (engine && Array.isArray(engine.levels) && idx >= 0 && idx < engine.levels.length) {
-          engine.currentLevel = idx;
-          $('[data-qlab]').textContent = n.height ? n.height + 'p' : label;
+        if (engine && Array.isArray(engine.levels) && idx >= 0 && idx < engine.levels.length && engine.levels[idx]) {
+          try {
+            engine.autoLevelCapping = -1;
+            engine.currentLevel = idx;
+            const cur = engine.levels[engine.currentLevel];
+            $('[data-qlab]').textContent = (cur && cur.height === n.height)
+              ? (n.height ? n.height + 'p' : label)
+              : (n.height ? n.height + 'p…' : label + '…');
+          } catch {
+            try { engine.currentLevel = -1; } catch {}
+            $('[data-qlab]').textContent = 'AUTO';
+          }
+        } else {
+          $('[data-qlab]').textContent = 'AUTO';
         }
         construireMenu();
       });
     });
     entree('Automatique', 'selon débit', manuel === -1, () => {
       if (engine) {
-        engine.currentLevel = -1;
+        try {
+          engine.currentLevel = -1;
+        } catch {}
         $('[data-qlab]').textContent = 'AUTO';
       }
       construireMenu();
@@ -544,8 +558,9 @@ function creerLecteur(
     /** hls.js nous prévient quand le manifeste est prêt */
     pret: () => { construireMenu(); },
     niveauChange: (e: any) => {
-      const n = e && engine && engine.levels ? engine.levels[e.level] : null;
+      const n = e && engine && Array.isArray(engine.levels) ? engine.levels[e.level] : null;
       $('[data-qlab]').textContent = n && n.height ? n.height + 'p' : 'AUTO';
+      construireMenu();
     },
     brancher: (moteur: any) => { engine = moteur; },
     detruire: () => {
@@ -635,10 +650,25 @@ if(player)createApp({setup(){
      maxBufferLength:30,
      maxMaxBufferLength:60,
     });
-    engine.on(Hls.Events.MANIFEST_PARSED,()=>{if(generation!==run)return;lecteur?.pret();v.play().catch(()=>{});});
-    engine.on(Hls.Events.LEVEL_SWITCHED,(_:any,d:any)=>{if(generation===run)lecteur?.niveauChange(d);});
+    let netRetries=0,mediaRetries=0;
+    engine.on(Hls.Events.MANIFEST_PARSED,()=>{if(generation!==run)return;netRetries=0;mediaRetries=0;lecteur?.pret();v.play().catch(()=>{});});
+    engine.on(Hls.Events.LEVEL_SWITCHED,(_:any,d:any)=>{if(generation===run){netRetries=0;lecteur?.niveauChange(d);}});
     engine.on(Hls.Events.ERROR,(_:any,data:any)=>{
-     if(generation!==run||!data?.fatal)return;
+     if(generation!==run)return;
+     if(!data?.fatal){
+      if(data?.type===Hls.ErrorTypes.NETWORK_ERROR&&engine&&!engine.autoLevelEnabled&&['fragLoadError','levelLoadError'].includes(data.details)){
+       try{engine.currentLevel=-1;}catch{}
+      }
+      return;
+     }
+     if(data.type===Hls.ErrorTypes.NETWORK_ERROR&&netRetries<1){
+      netRetries++;
+      try{engine.startLoad();return;}catch{}
+     }
+     if(data.type===Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<1){
+      mediaRetries++;
+      try{engine.recoverMediaError();return;}catch{}
+     }
      fallbackNext('Flux indisponible ou incompatible. Essaie un autre serveur.');
     });
     lecteur?.brancher(engine);   // sans ça, le menu qualité et le chip débit n'ont aucun moteur
