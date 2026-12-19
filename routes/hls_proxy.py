@@ -6,6 +6,7 @@ par Referer et suppression de toute iframe publicitaire).
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, Request
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 TIMEOUT = httpx.Timeout(connect=6.0, read=20.0, write=20.0, pool=6.0)
+# Les CDN vidzy (uXX.vidzy.org) mettent 20-45 s au premier octet.
+VIDZY_TIMEOUT = httpx.Timeout(connect=6.0, read=45.0, write=20.0, pool=6.0)
 _CHUNK = 64 * 1024
 
 # En-têtes communs aux manifestes, segments et erreurs. Le joker couvre le cas
@@ -72,8 +75,9 @@ async def hls_proxy(token: str, signature: str, request: Request):
             },
         )
 
+    req_timeout = VIDZY_TIMEOUT if hp.host_family(urlsplit(upstream_url).hostname or "") == "vidzy" else TIMEOUT
     try:
-        async with httpx.AsyncClient(follow_redirects=False, timeout=TIMEOUT) as client:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=req_timeout) as client:
             # Redirections suivies à la main, revalidées à chaque saut.
             for _ in range(4):
                 upstream = await client.get(upstream_url, headers=hp.upstream_headers(upstream_url))

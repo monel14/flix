@@ -121,6 +121,8 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
             return ("https://cdn.sendvid.com/v.mp4", "mp4")
         if "vidmoly.to" in url:
             return ("https://cdn.vidmoly.to/master.m3u8", "hls")
+        if "vidzy.org" in url:
+            return ("https://u14.vidzy.org/hls2/s/x/master.m3u8", "hls")
         if "uqload.to" in url:
             return ("https://cdn.uqload.to/master.m3u8", "hls")
         return None
@@ -130,6 +132,7 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
     servers = [
         {"name": "Streamtape", "url": "https://streamtape.com/e/1", "type": "embed", "version": "VF"},
         {"name": "Sendvid", "url": "https://sendvid.com/embed/1", "type": "embed", "version": "VF"},
+        {"name": "Vidzy", "url": "https://vidzy.org/embed-1.html", "type": "embed", "version": "VF"},
         {"name": "Uqload", "url": "https://uqload.to/embed-1.html", "type": "embed", "version": "VF"},
         {"name": "Vidmoly", "url": "https://vidmoly.to/embed-1.html", "type": "embed", "version": "VF"},
     ]
@@ -137,16 +140,69 @@ def test_enrich_servers_with_direct_keeps_embed_fallback(monkeypatch):
     enriched = asyncio.run(enrich_servers_with_direct(servers))
     assert [s["name"] for s in enriched] == [
         "Uqload (Direct)",
+        "Vidzy (Direct)",
         "Vidmoly (Direct)",
         "Sendvid (Direct)",
         "Streamtape",
         "Sendvid",
+        "Vidzy",
         "Uqload",
         "Vidmoly",
     ]
     assert enriched[0]["type"] == "hls"
     assert enriched[1]["type"] == "hls"
-    assert enriched[2]["type"] == "mp4"
+    assert enriched[2]["type"] == "hls"
+    assert enriched[3]["type"] == "mp4"
+
+
+def test_extract_direct_stream_vidzy_skips_blocking_probe(monkeypatch):
+    import services.stream_extractor as se
+
+    se.clear_direct_cache()
+    html = '<script>var RU="https://u14.vidzy.org/hls2/s/abc/master.m3u8";</script>'
+
+    class _Rep:
+        status_code = 200
+        text = html
+
+    class _Client:
+        async def get(self, *a, **k):
+            return _Rep()
+
+    async def boom(*a, **k):
+        raise AssertionError("_probe_stream ne doit pas être appelé pour vidzy")
+
+    monkeypatch.setattr(se, "_probe_stream", boom)
+    res = asyncio.run(se.extract_direct_stream("https://vidzy.org/embed-abc.html", client=_Client()))
+    assert res == ("https://u14.vidzy.org/hls2/s/abc/master.m3u8", "hls")
+    se.clear_direct_cache()
+
+
+def test_extract_direct_stream_caches_results(monkeypatch):
+    import services.stream_extractor as se
+
+    se.clear_direct_cache()
+    calls = {"n": 0}
+
+    class _Rep:
+        status_code = 200
+        text = '<script>var RU="https://u14.vidzy.org/hls2/s/cache/master.m3u8";</script>'
+
+    class _Client:
+        async def get(self, *a, **k):
+            calls["n"] += 1
+            return _Rep()
+
+    url = "https://vidzy.org/embed-cache.html"
+    first = asyncio.run(se.extract_direct_stream(url, client=_Client()))
+    second = asyncio.run(se.extract_direct_stream(url, client=_Client()))
+    assert first == second == ("https://u14.vidzy.org/hls2/s/cache/master.m3u8", "hls")
+    assert calls["n"] == 1
+
+    se.clear_direct_cache()
+    asyncio.run(se.extract_direct_stream(url, client=_Client()))
+    assert calls["n"] == 2
+    se.clear_direct_cache()
 
 
 def test_resolve_server_name_replaces_generic_names():

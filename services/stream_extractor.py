@@ -8,6 +8,7 @@ import asyncio
 import base64
 import logging
 import re
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -61,8 +62,41 @@ ENRICH_BUDGET_SECONDS = 6.0
 # Hôtes servis EN PRIORITÉ sur le chemin critique : ils aboutissent en ~1,5 s
 # et ne doivent jamais être sacrifiés au profit d'un CDN lent. Mesuré : 3/3.
 _RELIABLE_HOSTS = ("uqload", "voembed")
+# Hôtes pour lesquels la sonde est ignorée : la page d'embed répond en ~1 s
+# mais le CDN (uXX.vidzy.org) met 20-45 s au premier octet. Le flux est servi
+# en secours derrière uqload ; le lecteur (loader + fallback auto) gère l'échec.
+_SKIP_PROBE_HOSTS = {"vidzy"}
 # Hôtes pour lesquels la sonde ne doit pas condamner sur une lenteur.
 _LENIENT_PROBE_HOSTS = {"vidzy"}
+# Cache mémoire des extractions directes : évite de re-taper les pages d'embed
+# (et de re-sonder uqload/voembed) à chaque ouverture de /regarder.
+_DIRECT_CACHE_OK_TTL = 900.0
+_DIRECT_CACHE_FAIL_TTL = 120.0
+_DIRECT_CACHE_MAX = 500
+_DIRECT_CACHE: dict[str, tuple[float, tuple[str, str] | None]] = {}
+
+
+def clear_direct_cache() -> None:
+    """Vide le cache mémoire des extractions directes."""
+    _DIRECT_CACHE.clear()
+
+
+def _cache_get(key: str) -> tuple[bool, tuple[str, str] | None]:
+    entry = _DIRECT_CACHE.get(key)
+    if entry is None:
+        return False, None
+    expires_at, value = entry
+    if expires_at <= time.monotonic():
+        _DIRECT_CACHE.pop(key, None)
+        return False, None
+    return True, value
+
+
+def _cache_set(key: str, value: tuple[str, str] | None) -> None:
+    if len(_DIRECT_CACHE) >= _DIRECT_CACHE_MAX and key not in _DIRECT_CACHE:
+        _DIRECT_CACHE.pop(next(iter(_DIRECT_CACHE)), None)
+    ttl = _DIRECT_CACHE_OK_TTL if value is not None else _DIRECT_CACHE_FAIL_TTL
+    _DIRECT_CACHE[key] = (time.monotonic() + ttl, value)
 _LENIENT_ATTEMPT_TIMEOUT = 8.0
 _LENIENT_ATTEMPTS = 3
 _LENIENT_BACKOFF = 0.4
@@ -291,17 +325,19 @@ async def _probe_stream_lenient(stream_url: str, stream_type: str) -> bool:
     headers = {**_HEADERS, "Accept": "*/*", "Range": _PROBE_RANGE}
     last_err: str | None = None
     for _ in range(_LENIENT_ATTEMPTS):
+        probe_client = httpx.AsyncClient(timeout=_LENIENT_ATTEMPT_TIMEOUT, follow_redirects=True)
         try:
             resp = await asyncio.wait_for(
-                httpx.AsyncClient(timeout=_LENIENT_ATTEMPT_TIMEOUT, follow_redirects=True).get(
-                    stream_url, headers=headers
-                ),
+                probe_client.get(stream_url, headers=headers),
                 timeout=_LENIENT_ATTEMPT_TIMEOUT,
             )
         except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError) as exc:
             last_err = type(exc).__name__
             await asyncio.sleep(_LENIENT_BACKOFF)
             continue
+        finally:
+            if hasattr(probe_client, "aclose"):
+                await probe_client.aclose()
         if 400 <= resp.status_code < 500:
             logger.debug("Sonde stricte : %s refuse la requête (%d)", stream_url, resp.status_code)
             return False
@@ -332,6 +368,10 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
     if host_kind is None:
         return None
 
+    hit, cached = _cache_get(target_url)
+    if hit:
+        return cached
+
     parts = urlsplit(target_url)
     referer = f"{parts.scheme}://{parts.netloc}/"
     headers = {**_HEADERS, "Referer": referer}
@@ -351,14 +391,23 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
             async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as own_client:
                 html = await _fetch(own_client)
     except (httpx.HTTPError, TimeoutError, asyncio.TimeoutError):
+        _cache_set(target_url, None)
         return None
     except Exception:
         logger.debug("Extraction directe échouée pour %s", embed_url, exc_info=True)
+        _cache_set(target_url, None)
         return None
 
     parsed = parse_direct_stream(host_kind, html or "")
     if parsed is None:
+        _cache_set(target_url, None)
         return None
+
+    # Hôtes à CDN trop lent pour une sonde synchrone (vidzy) : on retourne
+    # l'URL extraite dès la lecture du HTML ; le lecteur gère le secours.
+    if host_kind in _SKIP_PROBE_HOSTS:
+        _cache_set(target_url, parsed)
+        return parsed
 
     # Dernier verrou : le flux doit répondre maintenant, pas seulement exister.
     stream_url, stream_type = parsed
@@ -379,8 +428,11 @@ async def extract_direct_stream(embed_url: str, client: httpx.AsyncClient | None
             if client is None and hasattr(probe_client, "aclose"):
                 await probe_client.aclose()
     except Exception:
+        _cache_set(target_url, None)
         return None
-    return parsed if ok else None
+    result = parsed if ok else None
+    _cache_set(target_url, result)
+    return result
 
 
 async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
@@ -430,7 +482,7 @@ async def enrich_servers_with_direct(servers: list[dict]) -> list[dict]:
     if not by_idx:
         return servers
 
-    _host_priority = {"voembed": 0, "vidzy": 1, "uqload": 2, "vidmoly": 3, "sendvid": 4}
+    _host_priority = {"voembed": 0, "uqload": 1, "vidzy": 2, "vidmoly": 3, "sendvid": 4}
     direct_items: list[tuple[int, dict]] = []
     embed_items: list[dict] = []
     seen_urls: set[str] = set()
