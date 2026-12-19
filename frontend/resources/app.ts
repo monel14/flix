@@ -399,20 +399,36 @@ function creerLecteur(
     const opts = $('.nk-opts');
     opts.replaceChildren();
     const levels: any[] = (engine && engine.levels) || [];
-    const courant: number = engine ? engine.currentLevel : -1;
+    const manuel: number = engine ? (engine.autoLevelEnabled ? -1 : engine.currentLevel) : -1;
     const entree = (label: string, sous: string, actif: boolean, action: () => void) => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'nk-opt'; b.setAttribute('aria-checked', String(actif));
-      b.innerHTML = `<span class="nk-v">✓</span><span>${label}</span><em>${sous}</em>`;
+      const v = document.createElement('span'); v.className = 'nk-v'; v.textContent = '✓';
+      const l = document.createElement('span'); l.textContent = label;
+      const e = document.createElement('em'); e.textContent = sous;
+      b.append(v, l, e);
       b.onclick = () => { action(); menu.classList.remove('nk-ouvert'); };
       opts.append(b);
     };
-    for (const n of levels) {
+    levels.forEach((n, idx) => {
       const kbps = Math.round((n.bitrate || 0) / 1000);
-      entree((n.height ? n.height + 'p' : n.name) || '—', kbps ? kbps + ' kbps' : '', courant === n.level,
-        () => { if (engine) engine.currentLevel = n.level; construireMenu(); });
-    }
-    entree('Automatique', 'selon débit', courant === -1, () => { if (engine) engine.currentLevel = -1; construireMenu(); });
+      const label = (n.height ? n.height + 'p' : n.name) || '—';
+      entree(label, kbps ? kbps + ' kbps' : '', manuel === idx, () => {
+        if (engine && Array.isArray(engine.levels) && idx >= 0 && idx < engine.levels.length) {
+          engine.currentLevel = idx;
+          $('[data-qlab]').textContent = n.height ? n.height + 'p' : label;
+        }
+        construireMenu();
+      });
+    });
+    entree('Automatique', 'selon débit', manuel === -1, () => {
+      if (engine) {
+        engine.currentLevel = -1;
+        $('[data-qlab]').textContent = 'AUTO';
+      }
+      construireMenu();
+    });
   }
 
   /* --- reprise --- */
