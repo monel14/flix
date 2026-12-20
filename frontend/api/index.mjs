@@ -235,8 +235,8 @@ function xmlEscape(str) {
 }
 
 function hostBaseUrl() {
-  const raw = envVar('APP_URL', 'https://nokatv.xyz').trim().replace(/\/+$/, '');
-  return /^https?:\/\/[^/]+$/.test(raw) ? raw : 'https://nokatv.xyz';
+  const raw = envVar('APP_URL', 'https://nokatv.fun').trim().replace(/\/+$/, '');
+  return /^https?:\/\/[^/]+$/.test(raw) ? raw : 'https://nokatv.fun';
 }
 
 function sitemapItemPath(row) {
@@ -376,6 +376,7 @@ export default async function handler(req, res) {
     }
     const ctx = {
       asset_version: ASSET_VERSION,
+      canonical_base: hostBaseUrl(),
       canonical_path: canonicalPath,
       contact_email: contactEmail,
       indexable: isErr ? false : isIndexablePath,

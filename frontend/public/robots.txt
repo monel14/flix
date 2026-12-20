@@ -4,4 +4,4 @@ Disallow: /backend/
 Disallow: /recherche
 Disallow: /ma-liste
 
-Sitemap: https://nokatv.xyz/sitemap.xml
+Sitemap: https://nokatv.fun/sitemap.xml
