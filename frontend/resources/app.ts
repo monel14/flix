@@ -1,4 +1,5 @@
 import {createApp,h,ref,onMounted,onBeforeUnmount,nextTick} from 'vue';
+import {inject} from '@vercel/analytics';
 /* feuille du lecteur maison : injectée une seule fois, aucun fichier CSS à déployer */
 const NK_CSS=`.nk-wrap{position:absolute;inset:0;background:#000;overflow:hidden}
 .nk-wrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
@@ -58,6 +59,9 @@ const NK_CSS=`.nk-wrap{position:absolute;inset:0;background:#000;overflow:hidden
  .nk-b{width:30px;height:30px}
 }`;
 if(typeof document!=='undefined'&&!document.getElementById('nk-player-css')){const st=document.createElement('style');st.id='nk-player-css';st.textContent=NK_CSS;document.head.append(st);}
+
+// Initialize Vercel Web Analytics
+inject();
 
 type Kind='movie'|'series'|'anime'|'drama';
 interface Item {slug:string;title:string;type:Kind;source:string;image_url:string;href?:string}
