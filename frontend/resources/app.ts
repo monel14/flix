@@ -371,10 +371,13 @@ function creerLecteur(
     syncVol();
   };
   try {
-    const savedVol = Number(localStorage.getItem('nokatv.volume'));
-    if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
-      video.volume = savedVol;
-      if (savedVol === 0) video.muted = true;
+    const rawVol = localStorage.getItem('nokatv.volume');
+    if (rawVol !== null && rawVol.trim() !== '') {
+      const savedVol = Number(rawVol);
+      if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+        video.volume = savedVol;
+        if (savedVol === 0) video.muted = true;
+      }
     }
   } catch {}
   syncVol();
@@ -383,7 +386,7 @@ function creerLecteur(
   btn('mute').onclick = () => {
     if (video.muted || video.volume === 0) {
       video.muted = false;
-      if (video.volume === 0) video.volume = 1;
+      if (video.volume === 0) setVol(1);
     } else video.muted = true;
     syncVol();
   };
