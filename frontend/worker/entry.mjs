@@ -291,6 +291,10 @@ async function handleSitemap(request, env, pathname, sitemapMatch) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.hostname === 'www.nokatv.fun' || url.hostname === 'www.nokatv.xyz') {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 308);
+    }
     let rawPath = url.pathname;
     if (rawPath.length > 1 && rawPath.endsWith('/')) rawPath = rawPath.slice(0, -1);
     let pathname;
