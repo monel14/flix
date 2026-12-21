@@ -2,8 +2,11 @@ import { createArrayLoader, createEnvironment, createFilter, createFunction } fr
 import { ASSET_VERSION, TEMPLATES } from 'virtual:nokatv-templates';
 
 const CACHE_MAX_ENTRIES = 200;
+const KV_BACKUP_MIN_INTERVAL_MS = 15 * 60 * 1000;
+const KV_BACKUP_TTL_SECONDS = 7 * 86400;
 const apiCache = new Map();
 const searchBuckets = new Map();
+const kvWrittenAt = new Map();
 
 class InvalidParameterError extends Error {}
 class ApiError extends Error {
@@ -334,6 +337,18 @@ export default {
       !pathname.startsWith('/dmca') &&
       !pathname.startsWith('/mentions-legales');
     const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+    const staleCacheReq = isCacheablePage && edgeCache
+      ? new Request(`${url.origin}${url.pathname}${url.search}${url.search ? '&' : '?'}__nokatv_stale=1`)
+      : null;
+    const isTopCatalog =
+      ['/', '/films', '/series', '/animes', '/dramas'].includes(pathname) &&
+      (pathname === '/'
+        ? ['', 'day', 'week', 'month'].includes(searchParams.get('top') || '')
+        : (!searchParams.has('genre') && !searchParams.has('source') && (!searchParams.has('page') || searchParams.get('page') === '1') && (!searchParams.has('version') || searchParams.get('version') === 'all') && (!searchParams.has('sort') || searchParams.get('sort') === 'latest')));
+    const kvBackupKey = isCacheablePage && isTopCatalog
+      ? `html_backup:${pathname}${pathname === '/' ? `?top=${searchParams.get('top') || 'day'}` : ''}`
+      : null;
+
     if (isCacheablePage && edgeCache) {
       const hit = await edgeCache.match(request);
       if (hit) {
@@ -379,6 +394,20 @@ export default {
       const response = new Response(request.method === 'HEAD' ? null : html, { status: statusCode, headers: hdrs });
       if (cacheSeconds > 0 && !isErr && isCacheablePage && edgeCache && ctx?.waitUntil) {
         ctx.waitUntil(edgeCache.put(request, response.clone()));
+        if (staleCacheReq) {
+          const staleHdrs = { ...hdrs, 'Cache-Control': 'public, max-age=0, s-maxage=86400' };
+          ctx.waitUntil(edgeCache.put(staleCacheReq, new Response(html, { status: 200, headers: staleHdrs })));
+        }
+        if (kvBackupKey && env.SITEMAP_KV) {
+          const last = kvWrittenAt.get(kvBackupKey) || 0;
+          const nowMs = Date.now();
+          if (nowMs - last >= KV_BACKUP_MIN_INTERVAL_MS) {
+            kvWrittenAt.set(kvBackupKey, nowMs);
+            ctx.waitUntil(
+              env.SITEMAP_KV.put(kvBackupKey, html, { expirationTtl: KV_BACKUP_TTL_SECONDS }).catch(() => {}),
+            );
+          }
+        }
       }
       return response;
     };
@@ -431,12 +460,12 @@ export default {
       if (pathname === '/') {
         const top = param('top', 'day');
         if (!['day', 'week', 'month'].includes(top)) throw new InvalidParameterError();
-        const data = await api.get('home', { top }, 120);
+        const data = await api.get('home', { top }, 300, 12000);
         return await render(
           'home.twig',
           200,
           { title: 'Accueil', sections: data.sections ?? [], warnings: data.warnings ?? [], top },
-          60,
+          300,
         );
       }
 
@@ -462,7 +491,7 @@ export default {
 
         if (!isPlayer) {
           const tpl = kind === 'anime' || kind === 'drama' ? `${kind}_detail.twig` : 'detail.twig';
-          return await render(tpl, 200, { title: item.title, item, back }, 120);
+          return await render(tpl, 200, { title: item.title, item, back }, 900);
         }
 
         const episodeId = routePrefix === 'regarder' ? match[3].replace(/^ep-/, '') : match[3];
@@ -551,7 +580,7 @@ export default {
         if (genre !== '') query.genre = genre;
         if (kind === 'anime' || kind === 'drama') query.sort = sort;
         if (kind === 'drama') query.source = source;
-        data = await api.get(endpoint, { ...query, page });
+        data = await api.get(endpoint, { ...query, page }, 300, 12000);
         title = label;
       }
 
@@ -581,7 +610,7 @@ export default {
           previous: page > 1 ? buildPageUrl(page - 1) : null,
           next: data.pagination?.has_next ? buildPageUrl(page + 1) : null,
         },
-        pathname === '/recherche' ? 0 : 60,
+        pathname === '/recherche' ? 0 : 300,
       );
     } catch (err) {
       if (err instanceof InvalidParameterError) {
@@ -598,6 +627,36 @@ export default {
       }
       const status = err instanceof ApiError ? err.status : 503;
       if (!(err instanceof ApiError)) console.error('NokaTV worker error:', err);
+      if (isCacheablePage && status >= 500) {
+        if (edgeCache && staleCacheReq) {
+          const stale = await edgeCache.match(staleCacheReq);
+          if (stale) {
+            const staleHdrs = new Headers(stale.headers);
+            staleHdrs.set('Cache-Control', 'public, max-age=0, s-maxage=30');
+            staleHdrs.set('X-Worker-Cache', 'STALE');
+            staleHdrs.set('X-Robots-Tag', 'index, follow');
+            return new Response(stale.body, { status: 200, headers: staleHdrs });
+          }
+        }
+        if (kvBackupKey && env.SITEMAP_KV) {
+          try {
+            const kvHtml = await env.SITEMAP_KV.get(kvBackupKey, 'text');
+            if (kvHtml) {
+              const kvHdrs = {
+                ...baseHeaders(true),
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'public, max-age=0, s-maxage=30',
+                'X-Worker-Cache': 'KV-STALE',
+              };
+              const res = new Response(kvHtml, { status: 200, headers: kvHdrs });
+              if (edgeCache && staleCacheReq && ctx?.waitUntil) {
+                ctx.waitUntil(edgeCache.put(staleCacheReq, res.clone()));
+              }
+              return res;
+            }
+          } catch {}
+        }
+      }
       if (isRelay) {
         return new Response(request.method === 'HEAD' ? null : '{"error":"service_unavailable"}', {
           status,

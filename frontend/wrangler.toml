@@ -7,6 +7,10 @@ compatibility_flags = ["nodejs_compat"]
 directory = ".worker-build/assets"
 binding = "ASSETS"
 
+[[kv_namespaces]]
+binding = "SITEMAP_KV"
+id = "414063d92b034e6db3662521fe784112"
+
 [vars]
 APP_URL = "https://nokatv.fun"
 NOKATV_API_BASE_URL = "https://noka-tv.xyz"
