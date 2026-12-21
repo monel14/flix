@@ -1,0 +1,14 @@
+name = "nokatv-web-worker"
+main = ".worker-build/worker.mjs"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = ".worker-build/assets"
+binding = "ASSETS"
+
+[vars]
+APP_URL = "https://nokatv.fun"
+NOKATV_API_BASE_URL = "https://noka-tv.xyz"
+CONTACT_EMAIL = "contact@nokatv.xyz"
+
