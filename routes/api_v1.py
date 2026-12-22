@@ -314,3 +314,9 @@ async def home(request: Request, top: Literal['day', 'week', 'month'] = 'day'):
 def sitemap_inventory():
     from services.sitemap_cache import inventory
     return {'categories': inventory()}
+
+
+@router.get('/diagnostics/hls-cache')
+def hls_cache_diagnostics():
+    from services import hls_cache
+    return hls_cache.stats()

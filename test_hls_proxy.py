@@ -197,3 +197,146 @@ def test_is_playlist_detection():
     assert hp.is_playlist("", "https://x/y.m3u8", b"") is True
     assert hp.is_playlist("video/mp2t", "https://x/y.ts", b"\x47\x40\x00") is False
     assert hp.is_playlist("text/plain", "https://x/y", b"#EXTM3U\n...") is True
+
+
+# ---------------------------------------------------------------------------
+# Route streaming /hls/{token}/{signature}
+# ---------------------------------------------------------------------------
+
+class _FakeStreamResponse:
+    def __init__(self, status_code, headers, chunks, fail_after=None):
+        self.status_code = status_code
+        self.headers = headers
+        self._chunks = chunks
+        self._fail_after = fail_after
+        self.closed = False
+
+    async def aiter_bytes(self, chunk_size=None):
+        for idx, chunk in enumerate(self._chunks):
+            if self._fail_after is not None and idx == self._fail_after:
+                import httpx
+                raise httpx.ReadError("simulated drop")
+            yield chunk
+
+
+class _FakeStreamCM:
+    def __init__(self, response):
+        self._response = response
+        self.entered = False
+        self.exited = False
+
+    async def __aenter__(self):
+        self.entered = True
+        return self._response
+
+    async def __aexit__(self, exc_type, exc, tb):
+        self.exited = True
+        self._response.closed = True
+
+
+class _FakeAsyncClient:
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.stream_cms = []
+        self.closed = False
+
+    def stream(self, method, url, headers=None):
+        resp = self._responses.pop(0)
+        cm = _FakeStreamCM(resp)
+        self.stream_cms.append(cm)
+        return cm
+
+    async def aclose(self):
+        self.closed = True
+
+
+def _make_hls_client(monkeypatch, responses):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import routes.hls_proxy as hls_route
+
+    fake_client = _FakeAsyncClient(responses)
+    monkeypatch.setattr(hls_route.httpx, "AsyncClient", lambda **kwargs: fake_client)
+    monkeypatch.setattr(hls_route.hls_cache, "get", lambda url: None)
+    saved = []
+    monkeypatch.setattr(hls_route.hls_cache, "set", lambda url, body: saved.append((url, body)))
+
+    app = FastAPI()
+    app.include_router(hls_route.router)
+    return TestClient(app), fake_client, saved
+
+
+def test_hls_route_streams_segment_and_caches_when_complete(monkeypatch):
+    client, fake_client, saved = _make_hls_client(monkeypatch, [
+        _FakeStreamResponse(200, {"content-type": "video/mp2t"}, [b"\x47abc", b"defghijkl", b"mnop"]),
+    ])
+    r = client.get(hp.proxy_path(SEGMENT))
+    assert r.status_code == 200
+    assert r.content == b"\x47abcdefghijklmnop"
+    assert r.headers["x-cache"] == "MISS"
+    assert r.headers["cache-control"] == "public, max-age=300"
+    assert fake_client.closed is True
+    assert fake_client.stream_cms[0].exited is True
+    assert saved == [(SEGMENT, b"\x47abcdefghijklmnop")]
+
+
+def test_hls_route_does_not_cache_segment_over_max_bytes(monkeypatch):
+    import routes.hls_proxy as hls_route
+    monkeypatch.setattr(hls_route.hls_cache, "MAX_ENTRY_BYTES", 10)
+    client, fake_client, saved = _make_hls_client(monkeypatch, [
+        _FakeStreamResponse(200, {"content-type": "video/mp2t"}, [b"123456", b"789012"]),
+    ])
+    r = client.get(hp.proxy_path(SEGMENT))
+    assert r.status_code == 200
+    assert r.content == b"123456789012"
+    assert fake_client.closed is True
+    assert saved == []
+
+
+def test_hls_route_does_not_cache_interrupted_segment(monkeypatch):
+    client, fake_client, saved = _make_hls_client(monkeypatch, [
+        _FakeStreamResponse(200, {"content-type": "video/mp2t"}, [b"\x47" * 20, b"tail"], fail_after=1),
+    ])
+    r = client.get(hp.proxy_path(SEGMENT))
+    assert r.status_code == 200
+    assert r.content == b"\x47" * 20
+    assert fake_client.closed is True
+    assert fake_client.stream_cms[0].exited is True
+    assert saved == []
+
+
+def test_hls_route_sniffs_extm3u_playlist_without_m3u8_extension(monkeypatch):
+    opaque_url = "https://strm15.uqload.vc/hls2/04/06458/item"
+    client, fake_client, saved = _make_hls_client(monkeypatch, [
+        _FakeStreamResponse(200, {"content-type": "application/octet-stream"}, [b"#EXTM", b"3U\nseg-1.ts\n"]),
+    ])
+    r = client.get(hp.proxy_path(opaque_url))
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-store"
+    assert "application/vnd.apple.mpegurl" in r.headers["content-type"]
+    assert "/hls/" in r.text
+    assert fake_client.closed is True
+    assert saved == []
+
+
+def test_hls_route_head_does_not_consume_segment_body(monkeypatch):
+    client, fake_client, saved = _make_hls_client(monkeypatch, [
+        _FakeStreamResponse(200, {"content-type": "video/mp2t"}, [b"should-not-read"], fail_after=0),
+    ])
+    r = client.head(hp.proxy_path(SEGMENT))
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "public, max-age=300"
+    assert fake_client.closed is True
+    assert fake_client.stream_cms[0].exited is True
+    assert saved == []
+
+
+def test_hls_route_rejects_disallowed_redirect(monkeypatch):
+    client, fake_client, saved = _make_hls_client(monkeypatch, [
+        _FakeStreamResponse(302, {"location": "https://evil.example/seg.ts"}, []),
+    ])
+    r = client.get(hp.proxy_path(SEGMENT))
+    assert r.status_code == 502
+    assert fake_client.closed is True
+    assert fake_client.stream_cms[0].exited is True
+    assert saved == []

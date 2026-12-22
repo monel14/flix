@@ -85,3 +85,16 @@ def test_image_proxy_fallback_not_cached(client, monkeypatch):
     assert r.status_code == 200
     assert 'image/svg+xml' in r.headers['content-type']
     assert r.headers['cache-control'] == 'no-store'
+
+
+def test_hls_cache_diagnostics_requires_auth(client):
+    unauth = client.get('/api/v1/diagnostics/hls-cache')
+    assert unauth.status_code == 401
+
+    auth = client.get('/api/v1/diagnostics/hls-cache', headers={'X-API-Key': 'unit-test-only'})
+    assert auth.status_code == 200
+    assert auth.headers['cache-control'] == 'private, no-store'
+    assert auth.headers['x-robots-tag'] == 'noindex, nofollow'
+    data = auth.json()
+    for key in ('hit', 'miss', 'set', 'error', 'skip', 'enabled', 'hit_rate'):
+        assert key in data
