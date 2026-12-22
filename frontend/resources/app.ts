@@ -249,14 +249,19 @@ function creerLecteur(
   let slowTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
     if (!pretInitial) {
       loaderTxt.textContent = 'Connexion lente…';
-      if (opts?.onNext) loaderNext.hidden = false;
     }
-  }, 10000);
+  }, 12000);
+  let nextTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+    if (!pretInitial && opts?.onNext) {
+      loaderNext.hidden = false;
+    }
+  }, 25000);
   const cacherLoader = () => {
     if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
     if (!pretInitial) {
       pretInitial = true;
       if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
+      if (nextTimer) { clearTimeout(nextTimer); nextTimer = null; }
       loaderNext.hidden = true;
       loaderEl.classList.remove('is-initial');
     }
@@ -572,6 +577,7 @@ function creerLecteur(
       if (reprendreTimer) clearTimeout(reprendreTimer);
       if (waitTimer) clearTimeout(waitTimer);
       if (slowTimer) clearTimeout(slowTimer);
+      if (nextTimer) clearTimeout(nextTimer);
       document.removeEventListener('keydown', onKey);
       memoriser();
       try { engine && engine.destroy(); } catch {}

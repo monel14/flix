@@ -1,5 +1,5 @@
-import { createArrayLoader, createEnvironment, createFilter, createFunction } from 'twing';
-import { ASSET_VERSION, TEMPLATES } from 'virtual:nokatv-templates';
+import { ASSET_VERSION } from 'virtual:nokatv-version';
+import { detailLink, renderTemplate } from './templates.mjs';
 
 const CACHE_MAX_ENTRIES = 200;
 const KV_BACKUP_MIN_INTERVAL_MS = 15 * 60 * 1000;
@@ -19,71 +19,6 @@ class ApiError extends Error {
 function envVar(env, name, fallback = '') {
   const val = env?.[name];
   return typeof val === 'string' && val.length > 0 ? val : fallback;
-}
-
-function prop(obj, key) {
-  if (!obj) return undefined;
-  return obj instanceof Map ? obj.get(key) : obj[key];
-}
-
-function detailLink(item) {
-  const type = String(prop(item, 'type') ?? '');
-  const slug = encodeURIComponent(String(prop(item, 'slug') ?? ''));
-  const base = type === 'movie' || type === 'series' ? '/film/' : type === 'drama' ? '/drama/' : '/anime/';
-  const source = String(prop(item, 'source') ?? '');
-  const suffix = type === 'drama' && (source === 'frenchstream' || source === 'voirdrama')
-    ? `?source=${encodeURIComponent(source)}`
-    : '';
-  return `${base}${slug}${suffix}`;
-}
-
-function playbackLink(item, episode) {
-  const type = String(prop(item, 'type') ?? '');
-  const slug = encodeURIComponent(String(prop(item, 'slug') ?? ''));
-  const ep = encodeURIComponent(String(episode ?? ''));
-  const prefix = type === 'movie' || type === 'series'
-    ? `/regarder/${slug}/ep-`
-    : type === 'drama'
-      ? `/regarder-drama/${slug}/`
-      : `/regarder-anime/${slug}/`;
-  const source = String(prop(item, 'source') ?? '');
-  const suffix = type === 'drama' && (source === 'frenchstream' || source === 'voirdrama')
-    ? `?source=${encodeURIComponent(source)}`
-    : '';
-  return `${prefix}${ep}${suffix}`;
-}
-
-let cachedTwig = null;
-function getTwig() {
-  if (cachedTwig) return cachedTwig;
-  const loader = createArrayLoader(TEMPLATES);
-  const twig = createEnvironment(loader, { autoescape: 'html', strictVariables: false });
-  twig.globals.set('asset_version', ASSET_VERSION);
-  twig.addFunction(createFunction('detail_link', async (_ec, item) => detailLink(item), [{ name: 'item' }]));
-  twig.addFunction(
-    createFunction('playback_link', async (_ec, item, episode) => playbackLink(item, episode), [
-      { name: 'item' },
-      { name: 'episode' },
-    ]),
-  );
-  twig.addFilter(
-    createFilter(
-      'groupby',
-      async (_ec, items, key) => {
-        const list = items instanceof Map ? [...items.values()] : Array.isArray(items) ? items : [];
-        const grouped = new Map();
-        for (const item of list) {
-          const groupKey = String(prop(item, key) ?? 1);
-          if (!grouped.has(groupKey)) grouped.set(groupKey, []);
-          grouped.get(groupKey).push(item);
-        }
-        return grouped;
-      },
-      [{ name: 'key' }],
-    ),
-  );
-  cachedTwig = twig;
-  return twig;
 }
 
 function buildApiClient(env) {
@@ -368,7 +303,6 @@ export default {
 
     const contactEmail = envVar(env, 'CONTACT_EMAIL', 'contact@nokatv.xyz');
     const canonicalBase = hostBaseUrl(env);
-    const twig = getTwig();
 
     const render = async (template, statusCode, data = {}, cacheSeconds = 0) => {
       const isErr = statusCode >= 400;
@@ -380,7 +314,7 @@ export default {
       if (cacheSeconds > 0 && !isErr) {
         hdrs['Cache-Control'] = `public, max-age=0, s-maxage=${cacheSeconds}`;
       }
-      const html = await twig.render(template, {
+      const html = renderTemplate(template, {
         asset_version: ASSET_VERSION,
         canonical_base: canonicalBase,
         canonical_path: canonicalPath,
@@ -460,12 +394,12 @@ export default {
       if (pathname === '/') {
         const top = param('top', 'day');
         if (!['day', 'week', 'month'].includes(top)) throw new InvalidParameterError();
-        const data = await api.get('home', { top }, 300, 12000);
+        const data = await api.get('home', { top }, 600, 12000);
         return await render(
           'home.twig',
           200,
           { title: 'Accueil', sections: data.sections ?? [], warnings: data.warnings ?? [], top },
-          300,
+          900,
         );
       }
 
@@ -491,7 +425,7 @@ export default {
 
         if (!isPlayer) {
           const tpl = kind === 'anime' || kind === 'drama' ? `${kind}_detail.twig` : 'detail.twig';
-          return await render(tpl, 200, { title: item.title, item, back }, 900);
+          return await render(tpl, 200, { title: item.title, item, back }, 3600);
         }
 
         const episodeId = routePrefix === 'regarder' ? match[3].replace(/^ep-/, '') : match[3];
@@ -580,7 +514,7 @@ export default {
         if (genre !== '') query.genre = genre;
         if (kind === 'anime' || kind === 'drama') query.sort = sort;
         if (kind === 'drama') query.source = source;
-        data = await api.get(endpoint, { ...query, page }, 300, 12000);
+        data = await api.get(endpoint, { ...query, page }, 600, 12000);
         title = label;
       }
 
@@ -610,7 +544,7 @@ export default {
           previous: page > 1 ? buildPageUrl(page - 1) : null,
           next: data.pagination?.has_next ? buildPageUrl(page + 1) : null,
         },
-        pathname === '/recherche' ? 0 : 300,
+        pathname === '/recherche' ? 0 : 900,
       );
     } catch (err) {
       if (err instanceof InvalidParameterError) {
