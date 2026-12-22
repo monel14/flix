@@ -1040,7 +1040,11 @@ async def image_proxy(url: str = Query(...)):
         'Affiche indisponible'
         '</text></svg>'
     )
-    return Response(content=placeholder, media_type="image/svg+xml")
+    return Response(
+        content=placeholder,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 # ---------------------------------------------------------------------------

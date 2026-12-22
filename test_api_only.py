@@ -74,3 +74,14 @@ def test_image_proxy_registered(client, monkeypatch):
     assert r.content == b'fake-image-bytes'
     assert 'public, max-age=604800, immutable' in r.headers['cache-control']
     assert 'x-robots-tag' not in r.headers
+
+
+def test_image_proxy_fallback_not_cached(client, monkeypatch):
+    async def fail_fetch(*args, **kwargs):
+        raise RuntimeError('upstream timeout')
+
+    monkeypatch.setattr('api_app.fetch_image', fail_fetch)
+    r = client.get('/api/image-proxy?url=https://voiranime.cx/missing.jpg')
+    assert r.status_code == 200
+    assert 'image/svg+xml' in r.headers['content-type']
+    assert r.headers['cache-control'] == 'no-store'
