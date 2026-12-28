@@ -235,6 +235,28 @@ FS_GENRE_MAP: dict[str, str] = {
     "western": "Western",
 }
 
+FS_SERIES_GENRE_MAP: dict[str, str] = {
+    "action": "action-serie-",
+    "animation": "animation-serie-",
+    "biopic": "serie-biopic-",
+    "comedie": "comedie-serie-",
+    "documentaire": "documentaire-serie-",
+    "drame": "drame-serie-",
+    "histoire": "serie-historiques-",
+    "horreur": "horreur-serie-",
+}
+
+FS_SERIES_GENRES: list[dict[str, str]] = [
+    {"slug": "action", "label": "Action"},
+    {"slug": "animation", "label": "Animation"},
+    {"slug": "biopic", "label": "Biopic"},
+    {"slug": "comedie", "label": "Comédie"},
+    {"slug": "documentaire", "label": "Documentaire"},
+    {"slug": "drame", "label": "Drame"},
+    {"slug": "histoire", "label": "Histoire"},
+    {"slug": "horreur", "label": "Horreur"},
+]
+
 _FS_NEWSID_IN_HREF = re.compile(r"newsid=(\d+)")
 _FS_NEWSID_IN_PATH = re.compile(r"/(\d+)-[^/?#]+\.html")
 _FS_NEWSID_SUFFIX = re.compile(r"-(\d{4,})$")

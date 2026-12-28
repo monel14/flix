@@ -131,14 +131,21 @@ async def _resolve_fs_newsid(slug: str, kind: str) -> int | None:
 
 
 async def coflix_list(kind, page=1, genre=None, version='all'):
-    check_genre(genre, cp.AVAILABLE_GENRES)
     if use_fs_media():
-        if genre:
-            label = fp.FS_GENRE_MAP.get(genre, genre.capitalize())
-            path = f'/index.php?do=xfsearch&xfname=genre-1&xf={quote(label)}' + (f'&cstart={page}' if page > 1 else '')
+        if kind == 'series':
+            check_genre(genre, fp.FS_SERIES_GENRES)
+            if genre:
+                cat = fp.FS_SERIES_GENRE_MAP[genre]
+                path = f'/{cat}/' if page == 1 else f'/index.php?cstart={page}&do=cat&category={cat}'
+            else:
+                path = '/s-tv/' if page == 1 else f'/s-tv/page/{page}/'
         else:
-            base = '/films/' if kind == 'movie' else '/s-tv/'
-            path = base if page == 1 else f'{base}page/{page}/'
+            check_genre(genre, cp.AVAILABLE_GENRES)
+            if genre:
+                label = fp.FS_GENRE_MAP.get(genre, genre.capitalize())
+                path = f'/index.php?do=xfsearch&xfname=genre-1&xf={quote(label)}' + (f'&cstart={page}' if page > 1 else '')
+            else:
+                path = '/films/' if page == 1 else f'/films/page/{page}/'
         async def load_fs():
             html = await fc.frenchstream_get_html(path)
             if '#dle-content' not in html and 'dle-content' not in html and 'class="short"' not in html:
@@ -152,6 +159,7 @@ async def coflix_list(kind, page=1, genre=None, version='all'):
             raise CatalogError(404, 'page_not_found')
         return {'items': version_filter(visible(data['items']), version),
                 'pagination': {'page': page, 'has_next': last > page, 'total_pages': last}, 'warnings': []}
+    check_genre(genre, cp.AVAILABLE_GENRES)
     section = 'movies' if kind == 'movie' else 'series'
     path = f'/{section}/' + (f'{genre}/' if genre else '') + (f'?page={page}' if page > 1 else '')
     async def load():

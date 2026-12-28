@@ -92,7 +92,7 @@ FS_AJAX_SEARCH = """
 def mock_fs(monkeypatch):
     monkeypatch.setenv("MOVIES_SERIES_SOURCE", "frenchstream")
     async def fake_html(path, params=None):
-        return FS_SERIES_LIST_HTML if path.startswith("/s-tv/") else FS_LIST_HTML
+        return FS_SERIES_LIST_HTML if (path.startswith("/s-tv/") or "-serie-" in path or "category=" in path) else FS_LIST_HTML
     monkeypatch.setattr(c.fc, "frenchstream_get_html", AsyncMock(side_effect=fake_html))
     monkeypatch.setattr(c.fc, "frenchstream_get_fiche", AsyncMock(side_effect=lambda nid: FS_MOVIE_FICHE if nid == 15141436 else FS_SERIES_FICHE))
     monkeypatch.setattr(c.fc, "frenchstream_get_film_api", AsyncMock(side_effect=lambda nid: FS_FILM_API if nid == 15141436 else {"players": {}, "meta": {"affiche": "https://image.tmdb.org/t/p/w342/hv.jpg"}}))
@@ -197,3 +197,24 @@ def test_home_hero_and_top_use_frenchstream(client):
     assert sec["movies"]["status"] == "ok"
     assert sec["series"]["status"] == "ok"
     assert sec["top"]["status"] == "ok"
+
+
+def test_series_genres_use_frenchstream_categories(client):
+    rg = client.get("/api/v1/genres?type=series")
+    assert rg.status_code == 200
+    slugs = [g["slug"] for g in rg.json()["items"]]
+    assert "action" in slugs and "biopic" in slugs and "western" not in slugs
+
+    rs = client.get("/api/v1/series?genre=action&page=1")
+    assert rs.status_code == 200
+    assert rs.json()["items"][0]["type"] == "series"
+    c.fc.frenchstream_get_html.assert_awaited_with("/action-serie-/")
+
+    assert client.get("/api/v1/series?genre=western").status_code == 422
+
+    # Page 2 uses DLE cstart URL format
+    FS_SERIES_MULTI = FS_SERIES_LIST_HTML.replace("<span>1</span>", "<span>1</span><a href=\"/index.php?cstart=2&amp;do=cat&amp;category=action-serie-\">2</a>")
+    c.fc.frenchstream_get_html.side_effect = AsyncMock(return_value=FS_SERIES_MULTI)
+    rs2 = client.get("/api/v1/series?genre=action&page=2")
+    assert rs2.status_code == 200
+    c.fc.frenchstream_get_html.assert_awaited_with("/index.php?cstart=2&do=cat&category=action-serie-")

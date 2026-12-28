@@ -143,7 +143,14 @@ async def cached_html(key: str, path: str, ttl: int):
 
 @router.get('/genres')
 async def genres(type: Literal['anime', 'movie', 'series', 'drama'] = 'anime'):
-    items = VOIRANIME_GENRES if type == 'anime' else catalog.dp.VOIRDRAMA_GENRES if type == 'drama' else catalog.cp.AVAILABLE_GENRES
+    if type == 'anime':
+        items = VOIRANIME_GENRES
+    elif type == 'drama':
+        items = catalog.dp.VOIRDRAMA_GENRES
+    elif type == 'series' and catalog.use_fs_media():
+        items = catalog.fp.FS_SERIES_GENRES
+    else:
+        items = catalog.cp.AVAILABLE_GENRES
     return {'type': type, 'items': items}
 
 
