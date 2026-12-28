@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="{{ indexable ? 'index,follow' : 'noindex,nofollow' }}">{% if indexable %}<link rel="canonical" href="{{ canonical_base|default('https://nokatv.fun') }}{{ canonical_path|default(path) }}">{% endif %}<meta name="theme-color" content="#487c91"><title>{{ title }} — NokaTV</title><link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/icons/icons.css"><link rel="stylesheet" href="/static/style.css?v={{ asset_version }}"><link rel="stylesheet" href="/static/frontend.css?v={{ asset_version }}">{% block head %}{% endblock %}    <!-- Google Analytics : jamais sur une page d'erreur (503, 404, 422) -->
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="{{ indexable ? 'index,follow' : 'noindex,nofollow' }}">{% if indexable %}<link rel="canonical" href="{{ canonical_base|default('https://nokatv.fun') }}{{ canonical_path|default(path) }}">{% endif %}<meta name="theme-color" content="#487c91"><meta name="admaven-placement" content="Bqjk9qjkH"><title>{{ title }} — NokaTV</title>{% if gtag %}{% block og %}{% set og_title = og_title|default(title ~ ' — NokaTV') %}{% set og_desc = og_description|default(item.synopsis|default('Films, séries, animés et K-Dramas en streaming VF et VOSTFR sur NokaTV.'))|slice(0, 180) %}{% set og_img = og_image|default(item.image_url|default('')) %}<meta name="description" content="{{ og_desc }}"><meta property="og:site_name" content="NokaTV"><meta property="og:locale" content="fr_FR"><meta property="og:type" content="{{ og_type|default('website') }}"><meta property="og:title" content="{{ og_title }}"><meta property="og:description" content="{{ og_desc }}"><meta property="og:url" content="{{ canonical_base|default('https://nokatv.fun') }}{{ canonical_path|default(path) }}">{% if og_img %}<meta property="og:image" content="{{ og_img }}">{% endif %}<meta name="twitter:card" content="{{ og_img ? 'summary_large_image' : 'summary' }}"><meta name="twitter:title" content="{{ og_title }}"><meta name="twitter:description" content="{{ og_desc }}">{% if og_img %}<meta name="twitter:image" content="{{ og_img }}">{% endif %}{% endblock %}{% endif %}<link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/icons/icons.css"><link rel="stylesheet" href="/static/style.css?v={{ asset_version }}"><link rel="stylesheet" href="/static/frontend.css?v={{ asset_version }}">{% block head %}{% endblock %}    <!-- Google Analytics : jamais sur une page d'erreur (503, 404, 422) -->
     {% if gtag %}<script async src="https://www.googletagmanager.com/gtag/js?id=G-F96G5JC4K3"></script>
     <script>
         window.dataLayer = window.dataLayer || [];
@@ -6,7 +6,7 @@
         gtag('js', new Date());
         gtag('config', 'G-F96G5JC4K3');
     </script>{% endif %}
-</head><body><!-- Header / Navigation Bar -->
+</head><body class="{% block body_class %}{% endblock %}"><!-- Header / Navigation Bar -->
 <header class="site-header" id="site-header">
     <div class="header-inner">
         <!-- Logo NokaTV -->
@@ -75,6 +75,9 @@
     <p>© 2026 NokaTV — Plateforme de streaming multi-sources (Films, Séries, K-Dramas & Animés).</p>
     <p class="footer-links">
         <a href="https://nokatv.xyz/alternative">État des sites & Alternatives</a> · <a href="/mentions-legales">Mentions légales</a> · <a href="/contact">Contact</a> · <a href="/dmca">DMCA</a>
+    </p>
+    <p class="footer-links footer-tg">
+        Telegram : <a href="https://t.me/voirtvv" target="_blank" rel="noopener noreferrer">Principal</a> · <a href="https://t.me/voir_series" target="_blank" rel="noopener noreferrer">Séries</a> · <a href="https://t.me/voirmanga" target="_blank" rel="noopener noreferrer">Animés</a> · <a href="https://t.me/voirkdrama" target="_blank" rel="noopener noreferrer">K-Dramas</a> · <a href="https://t.me/voirdessinanimer" target="_blank" rel="noopener noreferrer">Animation</a>
     </p>
 </footer>
 

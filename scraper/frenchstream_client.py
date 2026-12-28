@@ -7,9 +7,8 @@ import os
 import httpx
 
 # Domaine actif du miroir FrenchStream (plateforme .fss.lol).
-# french-stream.one et fs16.lol servent le même contenu ; french-stream.cv
-# redirige vers la page d'accueil et n'a pas la catégorie K-Drama.
-SOURCE_URL = os.getenv("FRENCHSTREAM_SOURCE_URL", "https://french-stream.one").rstrip("/")
+# french-stream.one redirige désormais vers french-stream.net.
+SOURCE_URL = os.getenv("FRENCHSTREAM_SOURCE_URL", "https://french-stream.net").rstrip("/")
 TIMEOUT_SECONDS = 15
 
 logger = logging.getLogger(__name__)
@@ -144,3 +143,50 @@ async def frenchstream_get_json(newsid: int) -> dict:
         f"JSON épisodes introuvable pour newsid {newsid}"
         + (f" ({last_error})" if last_error else "")
     )
+
+
+async def frenchstream_get_film_api(newsid: int) -> dict:
+    """Récupère les lecteurs et métadonnées d'un film (ou meta d'une série)."""
+    url = f"{SOURCE_URL}/engine/ajax/film_api.php"
+    client = get_frenchstream_client()
+    try:
+        r = await client.get(
+            url,
+            params={"id": str(newsid)},
+            headers={
+                "X-Requested-With": "XMLHttpRequest",
+                "Referer": f"{SOURCE_URL}/index.php?newsid={newsid}",
+            },
+            timeout=12,
+        )
+        if r.status_code == 404:
+            raise FrenchstreamNotFoundError(f"API film introuvable : {newsid}")
+        r.raise_for_status()
+        data = r.json()
+        return data if isinstance(data, dict) else {}
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise FrenchstreamNotFoundError(f"API film introuvable : {newsid}") from exc
+        raise FrenchstreamFetchError(f"HTTP {exc.response.status_code} pour {url}") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise FrenchstreamFetchError(f"Erreur API film {newsid} : {exc}") from exc
+
+
+async def frenchstream_search_ajax(query: str) -> str:
+    """Recherche AJAX rapide FrenchStream (POST /engine/ajax/search.php)."""
+    url = f"{SOURCE_URL}/engine/ajax/search.php"
+    client = get_frenchstream_client()
+    try:
+        r = await client.post(
+            url,
+            data={"query": query},
+            headers={
+                "X-Requested-With": "XMLHttpRequest",
+                "Referer": f"{SOURCE_URL}/",
+            },
+            timeout=12,
+        )
+        r.raise_for_status()
+        return r.text
+    except httpx.HTTPError as exc:
+        raise FrenchstreamFetchError(f"Erreur recherche FrenchStream : {exc}") from exc

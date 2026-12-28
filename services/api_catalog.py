@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -93,8 +94,64 @@ def wp_valid(html, detail=False):
     return soup
 
 
+def use_fs_media() -> bool:
+    """Utilise french-stream.net par défaut pour films et séries (Coflix HS)."""
+    return os.getenv('MOVIES_SERIES_SOURCE', 'frenchstream').strip().lower() != 'coflix'
+
+
+async def _resolve_fs_newsid(slug: str, kind: str) -> int | None:
+    """Extrait le newsid d'un slug FrenchStream ou résout un ancien slug Coflix."""
+    direct = fp.extract_fs_newsid(slug)
+    if direct is not None:
+        return direct
+    cleaned = re.sub(r'-(?:vf\d*|truefrench|french|vostfr|hd|4k)$', '', slug, flags=re.I)
+    base_query = re.sub(r'-saison-\d+(?:-\d{4})?$', '', cleaned, flags=re.I).replace('-', ' ').strip()
+    if len(base_query) < 2:
+        return None
+    html = await fc.frenchstream_search_ajax(base_query)
+    candidates = fp.parse_frenchstream_ajax_search(html)
+    if not candidates:
+        return None
+    typed = [c for c in candidates if c.get('type') == kind]
+    pool = typed or candidates
+    # Normalise les slugs candidats sans le suffixe -newsid pour pick_best_match.
+    target = fp.slugify(re.sub(r'-saison-\d+(?:-\d{4})?$', '', cleaned, flags=re.I))
+    norm_pool = []
+    for c in pool:
+        c_base = re.sub(r'-\d{4,}$', '', c['slug'])
+        c_base = re.sub(r'-saison-\d+(?:-\d{4})?$', '', c_base, flags=re.I)
+        norm_pool.append({**c, 'raw_slug': c['slug'], 'slug': c_base})
+    best = fp.pick_best_match(norm_pool, target)
+    if best:
+        return int(best['newsid'])
+    # Si un seul résultat du bon type a un titre exact (sans saison).
+    if len(norm_pool) == 1 and target and norm_pool[0]['slug'] == target:
+        return int(norm_pool[0]['newsid'])
+    return None
+
+
 async def coflix_list(kind, page=1, genre=None, version='all'):
     check_genre(genre, cp.AVAILABLE_GENRES)
+    if use_fs_media():
+        if genre:
+            label = fp.FS_GENRE_MAP.get(genre, genre.capitalize())
+            path = f'/index.php?do=xfsearch&xfname=genre-1&xf={quote(label)}' + (f'&cstart={page}' if page > 1 else '')
+        else:
+            base = '/films/' if kind == 'movie' else '/s-tv/'
+            path = base if page == 1 else f'{base}page/{page}/'
+        async def load_fs():
+            html = await fc.frenchstream_get_html(path)
+            if '#dle-content' not in html and 'dle-content' not in html and 'class="short"' not in html:
+                raise CatalogError()
+            items = fp.parse_frenchstream_media_list(html, kind)
+            return {'items': [{**i, '_source': 'frenchstream', 'type': kind} for i in items],
+                    'last_page': fp.parse_frenchstream_last_page(html, page)}
+        data = await cached(f'fsmedia:{fc.SOURCE_URL}:list:{kind}:{genre}:{page}', HOME_TTL, load_fs)
+        last = data['last_page']
+        if page > last:
+            raise CatalogError(404, 'page_not_found')
+        return {'items': version_filter(visible(data['items']), version),
+                'pagination': {'page': page, 'has_next': last > page, 'total_pages': last}, 'warnings': []}
     section = 'movies' if kind == 'movie' else 'series'
     path = f'/{section}/' + (f'{genre}/' if genre else '') + (f'?page={page}' if page > 1 else '')
     async def load():
@@ -164,6 +221,50 @@ async def drama_list(page=1, genre=None, sort='latest', version='all', source='a
 async def title(kind, slug, source='auto'):
     validate_slug(slug)
     if kind in ('movie', 'series'):
+        if use_fs_media():
+            async def load_fs_media():
+                newsid = await _resolve_fs_newsid(slug, kind)
+                if newsid is None:
+                    raise CatalogError(404, 'not_found')
+                fiche_html, film_api = await asyncio.gather(
+                    fc.frenchstream_get_fiche(newsid),
+                    fc.frenchstream_get_film_api(newsid),
+                )
+                has_film_players = bool(fp.parse_frenchstream_film_servers(film_api))
+                if kind == 'movie' and not has_film_players:
+                    # Vérifie si c'est en fait une série pour renvoyer type_mismatch (le Worker retente en series).
+                    try:
+                        ep_raw = await fc.frenchstream_get_json(newsid)
+                        parsed_eps = fp.parse_frenchstream_episodes(ep_raw)
+                        if any(parsed_eps.get(v) for v in ('vf', 'vostfr', 'vo')):
+                            raise CatalogError(404, 'type_mismatch')
+                    except fc.FrenchstreamFetchError:
+                        pass
+                    raise CatalogError(404, 'not_found')
+                data = fp.parse_frenchstream_detail(fiche_html, newsid, slug, kind, film_api)
+                if kind == 'movie':
+                    episodes = [{'episode_id': str(newsid), 'number': '1', 'title': data['title'], 'version': data.get('version', '')}]
+                else:
+                    if has_film_players:
+                        raise CatalogError(404, 'type_mismatch')
+                    ep_raw = await fc.frenchstream_get_json(newsid)
+                    parsed_eps = fp.parse_frenchstream_episodes(ep_raw)
+                    ep_nums: dict[int, list[str]] = {}
+                    for v in ('vf', 'vostfr', 'vo'):
+                        for n in (parsed_eps.get(v) or {}):
+                            ep_nums.setdefault(int(n), []).append(v.upper())
+                    episodes = [
+                        {
+                            'episode_id': str(n),
+                            'number': str(n),
+                            'title': f'Épisode {n}',
+                            'version': ' / '.join(ep_nums[n]),
+                        }
+                        for n in sorted(ep_nums)
+                    ]
+                return {**data, '_source': 'frenchstream', 'episodes': episodes,
+                        'first_episode_id': str(episodes[0]['episode_id']) if episodes else None}
+            return await cached(f'fsmedia:{fc.SOURCE_URL}:detail:{kind}:{slug}', DETAIL_TTL, load_fs_media)
         async def load_coflix():
             html = await cc.coflix_get_html(f'/film/{slug}')
             data = cp.parse_coflix_detail(html, slug)
@@ -216,6 +317,10 @@ async def search_source(source, q, page=1):
     path = ('/' if page == 1 else f'/page/{page}/') + '?' + urlencode({'s': q, 'post_type': 'wp-manga'})
     async def load():
         if source == 'coflix':
+            if use_fs_media():
+                html = await fc.frenchstream_search_ajax(q)
+                items = fp.parse_frenchstream_ajax_search(html)
+                return {'items': [{**i, '_source': 'frenchstream'} for i in items], 'has_next': False}
             html = await cc.coflix_get_html('/filter', params={'keyword': q, 'page': page})
             soup = BeautifulSoup(html, 'html.parser')
             if not soup.select_one('.list-page, .ani.items, .films-grid') or soup.select_one('#slider-main'):
@@ -264,6 +369,14 @@ async def search_all(q, kind='all', page=1):
 
 
 async def hero(top='day'):
+    if use_fs_media():
+        async def load_fs_hero():
+            html = await fc.frenchstream_get_html('/films/')
+            if 'dle-content' not in html and 'class="short"' not in html:
+                raise CatalogError()
+            items = fp.parse_frenchstream_media_list(html, 'movie')[:8]
+            return [{**i, '_source': 'frenchstream'} for i in items]
+        return await cached(f'fsmedia:{fc.SOURCE_URL}:hero', HOME_TTL, load_fs_hero)
     async def load():
         html = await cc.coflix_get_html('/')
         if not BeautifulSoup(html, 'html.parser').select_one('#slider-main'):
@@ -274,6 +387,27 @@ async def hero(top='day'):
 
 
 async def top_items(period='day'):
+    if use_fs_media():
+        async def load_fs_top():
+            if period == 'week':
+                html = await fc.frenchstream_get_html('/s-tv/')
+                if 'dle-content' not in html and 'class="short"' not in html:
+                    raise CatalogError()
+                return [{**i, '_source': 'frenchstream'} for i in fp.parse_frenchstream_media_list(html, 'series')[:10]]
+            if period == 'month':
+                html_m, html_s = await asyncio.gather(
+                    fc.frenchstream_get_html('/films/'),
+                    fc.frenchstream_get_html('/s-tv/'),
+                )
+                movies = [{**i, '_source': 'frenchstream'} for i in fp.parse_frenchstream_media_list(html_m, 'movie')[:6]]
+                series = [{**i, '_source': 'frenchstream'} for i in fp.parse_frenchstream_media_list(html_s, 'series')[:6]]
+                mixed = [g[n] for n in range(max(len(movies), len(series))) for g in (movies, series) if n < len(g)]
+                return mixed[:10]
+            html = await fc.frenchstream_get_html('/films/')
+            if 'dle-content' not in html and 'class="short"' not in html:
+                raise CatalogError()
+            return [{**i, '_source': 'frenchstream'} for i in fp.parse_frenchstream_media_list(html, 'movie')[:10]]
+        return await cached(f'fsmedia:{fc.SOURCE_URL}:top:{period}', HOME_TTL, load_fs_top)
     async def load():
         html = await cc.coflix_get_html('/ajax/movie/top', params={'type': period})
         if not BeautifulSoup(html, 'html.parser').select_one('.topv, a.item'):
@@ -316,6 +450,12 @@ async def playback(kind, slug, episode_id, source='auto'):
                 except fc.FrenchstreamFetchError:
                     pass  # Le lecteur primaire reste utilisable.
             return servers
+        if actual_source == 'frenchstream' and kind == 'movie':
+            raw = await fc.frenchstream_get_film_api(data['frenchstream_newsid'])
+            return fp.parse_frenchstream_film_servers(raw)
+        if actual_source == 'frenchstream' and kind == 'series':
+            raw = await fc.frenchstream_get_json(data['frenchstream_newsid'])
+            return fp.all_episode_servers(fp.parse_frenchstream_episodes(raw), episode['number'])
         raw = await fc.frenchstream_get_json(data['frenchstream_newsid'])
         return fp.episode_servers(fp.parse_frenchstream_episodes(raw), episode['number'])
     servers = await cached(f'playback:{actual_source}:{cc.SOURCE_URL}:{dc.SOURCE_URL}:{ac.SOURCE_URL}:{fc.SOURCE_URL}:{kind}:{slug}:{episode_id}', PLAYER_TTL, load)

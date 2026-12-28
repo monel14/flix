@@ -67,7 +67,50 @@ function groupBySeason(episodes) {
   return [...map.entries()];
 }
 
-function layout(ctx, content, headExtra = '') {
+function cleanText(v, maxLen = 180) {
+  const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1).trimEnd()}…` : s;
+}
+
+function absoluteOgImage(raw, canonicalBase) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;
+  if (s.startsWith('/')) return `${canonicalBase}${s}`;
+  return '';
+}
+
+function buildOgMeta(ctx, canonicalBase, canonicalPath) {
+  if (!ctx.gtag) return '';
+  const og = ctx.og ?? {};
+  const title = cleanText(og.title || `${ctx.title} — NokaTV`, 110);
+  const desc = cleanText(
+    og.description || 'Films, séries, animés et K-Dramas en streaming VF et VOSTFR sur NokaTV.',
+    180,
+  );
+  const type = og.type || 'website';
+  const url = `${canonicalBase}${canonicalPath}`;
+  const image = absoluteOgImage(og.image, canonicalBase);
+  const card = image ? 'summary_large_image' : 'summary';
+
+  return (
+    `<meta name="description" content="${esc(desc)}">` +
+    `<meta property="og:site_name" content="NokaTV">` +
+    `<meta property="og:locale" content="fr_FR">` +
+    `<meta property="og:type" content="${esc(type)}">` +
+    `<meta property="og:title" content="${esc(title)}">` +
+    `<meta property="og:description" content="${esc(desc)}">` +
+    `<meta property="og:url" content="${esc(url)}">` +
+    (image ? `<meta property="og:image" content="${esc(image)}">` : '') +
+    `<meta name="twitter:card" content="${card}">` +
+    `<meta name="twitter:title" content="${esc(title)}">` +
+    `<meta name="twitter:description" content="${esc(desc)}">` +
+    (image ? `<meta name="twitter:image" content="${esc(image)}">` : '')
+  );
+}
+
+function layout(ctx, content, headExtra = '', bodyClass = '') {
   const path = String(ctx.path ?? '/');
   const indexable = Boolean(ctx.indexable);
   const canonicalBase = ctx.canonical_base || 'https://nokatv.fun';
@@ -77,8 +120,9 @@ function layout(ctx, content, headExtra = '') {
   const active = (cond) => (cond ? 'active' : '');
   const isDrama = path.startsWith('/drama') || path.startsWith('/dramas');
   const isAnime = path.startsWith('/anime') || path.startsWith('/animes');
+  const ogMeta = buildOgMeta(ctx, canonicalBase, canonicalPath);
 
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,nofollow'}">${indexable ? `<link rel="canonical" href="${esc(canonicalBase)}${esc(canonicalPath)}">` : ''}<meta name="theme-color" content="#487c91"><title>${esc(ctx.title)} — NokaTV</title><link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/icons/icons.css"><link rel="stylesheet" href="/static/style.css?v=${esc(assetVersion)}"><link rel="stylesheet" href="/static/frontend.css?v=${esc(assetVersion)}">${headExtra}${ctx.gtag ? `<!-- Google Analytics : jamais sur une page d'erreur (503, 404, 422) --><script async src="https://www.googletagmanager.com/gtag/js?id=G-F96G5JC4K3"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-F96G5JC4K3');</script>` : ''}</head><body><header class="site-header" id="site-header"><div class="header-inner"><a class="brand" href="/"><div class="brand-icon"><i class="fas fa-play"></i></div><span>Noka<b>TV</b></span></a><nav class="main-nav"><a href="/" class="nav-link ${active(path === '/')}">Accueil</a><a href="/films" class="nav-link ${active(path.startsWith('/films'))}">Films</a><a href="/series" class="nav-link ${active(path.startsWith('/series'))}">Séries</a><a href="/dramas" class="nav-link ${active(isDrama)}">K-Dramas</a><a href="/animes" class="nav-link ${active(isAnime)}">Animés</a><a href="/ma-liste" class="nav-link ${active(path === '/ma-liste')}"><i class="fas fa-bookmark" style="font-size: 0.8rem;"></i> Ma Liste</a></nav><div id="live-search" class="search-shell" data-query="${esc(q)}"><form class="search-bar" action="/recherche" method="get"><div class="search-input-wrapper"><i class="fas fa-magnifying-glass search-icon"></i><input type="text" name="q" id="search-input" placeholder="Films, séries, animés…" value="${esc(q)}"></div></form></div></div></header><main class="site-main">${content}</main><nav class="mobile-bottom-bar" aria-label="Navigation mobile"><a href="/" class="mobile-tab ${active(path === '/')}"><i class="fas fa-house"></i><span>Accueil</span></a><a href="/films" class="mobile-tab ${active(path.startsWith('/films'))}"><i class="fas fa-film"></i><span>Films</span></a><a href="/series" class="mobile-tab ${active(path.startsWith('/series'))}"><i class="fas fa-tv"></i><span>Séries</span></a><a href="/animes" class="mobile-tab ${active(isAnime)}"><i class="fas fa-dragon"></i><span>Animés</span></a><a href="/ma-liste" class="mobile-tab ${active(path === '/ma-liste')}"><i class="fas fa-bookmark"></i><span>Ma Liste</span></a></nav><footer class="site-footer"><p>© 2026 NokaTV — Plateforme de streaming multi-sources (Films, Séries, K-Dramas &amp; Animés).</p><p class="footer-links"><a href="https://nokatv.xyz/alternative">État des sites &amp; Alternatives</a> · <a href="/mentions-legales">Mentions légales</a> · <a href="/contact">Contact</a> · <a href="/dmca">DMCA</a></p></footer><script type="module" src="/assets/app.js?v=${esc(assetVersion)}"></script><script defer src="/static/hero.js?v=${esc(assetVersion)}"></script></body></html>`;
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="${indexable ? 'index,follow' : 'noindex,nofollow'}">${indexable ? `<link rel="canonical" href="${esc(canonicalBase)}${esc(canonicalPath)}">` : ''}<meta name="theme-color" content="#487c91"><meta name="admaven-placement" content="Bqjk9qjkH"><title>${esc(ctx.title)} — NokaTV</title>${ogMeta}<link rel="icon" href="/static/icons/icon.svg"><link rel="stylesheet" href="/static/icons/icons.css"><link rel="stylesheet" href="/static/style.css?v=${esc(assetVersion)}"><link rel="stylesheet" href="/static/frontend.css?v=${esc(assetVersion)}">${headExtra}${ctx.gtag ? `<!-- Google Analytics : jamais sur une page d'erreur (503, 404, 422) --><script async src="https://www.googletagmanager.com/gtag/js?id=G-F96G5JC4K3"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-F96G5JC4K3');</script>` : ''}</head><body${bodyClass ? ` class="${esc(bodyClass)}"` : ''}><header class="site-header" id="site-header"><div class="header-inner"><a class="brand" href="/"><div class="brand-icon"><i class="fas fa-play"></i></div><span>Noka<b>TV</b></span></a><nav class="main-nav"><a href="/" class="nav-link ${active(path === '/')}">Accueil</a><a href="/films" class="nav-link ${active(path.startsWith('/films'))}">Films</a><a href="/series" class="nav-link ${active(path.startsWith('/series'))}">Séries</a><a href="/dramas" class="nav-link ${active(isDrama)}">K-Dramas</a><a href="/animes" class="nav-link ${active(isAnime)}">Animés</a><a href="/ma-liste" class="nav-link ${active(path === '/ma-liste')}"><i class="fas fa-bookmark" style="font-size: 0.8rem;"></i> Ma Liste</a></nav><div id="live-search" class="search-shell" data-query="${esc(q)}"><form class="search-bar" action="/recherche" method="get"><div class="search-input-wrapper"><i class="fas fa-magnifying-glass search-icon"></i><input type="text" name="q" id="search-input" placeholder="Films, séries, animés…" value="${esc(q)}"></div></form></div></div></header><main class="site-main">${content}</main><nav class="mobile-bottom-bar" aria-label="Navigation mobile"><a href="/" class="mobile-tab ${active(path === '/')}"><i class="fas fa-house"></i><span>Accueil</span></a><a href="/films" class="mobile-tab ${active(path.startsWith('/films'))}"><i class="fas fa-film"></i><span>Films</span></a><a href="/series" class="mobile-tab ${active(path.startsWith('/series'))}"><i class="fas fa-tv"></i><span>Séries</span></a><a href="/animes" class="mobile-tab ${active(isAnime)}"><i class="fas fa-dragon"></i><span>Animés</span></a><a href="/ma-liste" class="mobile-tab ${active(path === '/ma-liste')}"><i class="fas fa-bookmark"></i><span>Ma Liste</span></a></nav><footer class="site-footer"><p>© 2026 NokaTV — Plateforme de streaming multi-sources (Films, Séries, K-Dramas &amp; Animés).</p><p class="footer-links"><a href="https://nokatv.xyz/alternative">État des sites &amp; Alternatives</a> · <a href="/mentions-legales">Mentions légales</a> · <a href="/contact">Contact</a> · <a href="/dmca">DMCA</a></p><p class="footer-links footer-tg">Telegram : <a href="https://t.me/voirtvv" target="_blank" rel="noopener noreferrer">Principal</a> · <a href="https://t.me/voir_series" target="_blank" rel="noopener noreferrer">Séries</a> · <a href="https://t.me/voirmanga" target="_blank" rel="noopener noreferrer">Animés</a> · <a href="https://t.me/voirkdrama" target="_blank" rel="noopener noreferrer">K-Dramas</a> · <a href="https://t.me/voirdessinanimer" target="_blank" rel="noopener noreferrer">Animation</a></p></footer><script type="module" src="/assets/app.js?v=${esc(assetVersion)}"></script><script defer src="/static/hero.js?v=${esc(assetVersion)}"></script></body></html>`;
 }
 
 function renderRailCard(item, showEp = false) {
@@ -148,7 +192,19 @@ function renderHome(ctx) {
     html += `<section class="content-section content-section--compact"><div class="section-header"><h2 class="section-title">K-Dramas</h2><a href="/dramas" class="see-all-link">Voir tout <i class="fas fa-chevron-right"></i></a></div><div class="cards-rail">${popularDramas.map((i) => renderRailCard(i, true)).join('')}</div></section>`;
   }
 
-  return layout(ctx, html);
+  return layout(
+    {
+      ...ctx,
+      og: {
+        type: 'website',
+        title: 'NokaTV — Films, Séries, Animés & K-Dramas en streaming',
+        description:
+          'Regardez films, séries, animés et K-Dramas en streaming VF et VOSTFR sur NokaTV.',
+        image: heroSlides[0]?.image_url || recentMovies[0]?.image_url || '',
+      },
+    },
+    html,
+  );
 }
 
 function renderCatalog(ctx) {
@@ -210,7 +266,22 @@ function renderCatalog(ctx) {
 
   const html = `<section class="content-section"><div class="section-header"><h1 class="section-title section-title--page">${esc(ctx.title)}</h1></div>${section === 'series' ? '<a href="/dramas" class="list-alias-link"><i class="fas fa-earth-asia"></i>Explorer les K-Dramas<i class="fas fa-chevron-right list-alias-link-chevron"></i></a>' : ''}<div class="catalog-toolbar"><div class="toolbar-group"><span class="toolbar-label">Langue :</span><div class="version-segment-control"><a href="${esc(versionLink('all'))}" class="version-segment-btn ${!currentVersion || currentVersion === 'all' ? 'active' : ''}">Toutes</a><a href="${esc(versionLink('vostfr'))}" class="version-segment-btn ${currentVersion === 'vostfr' ? 'active' : ''}">VOSTFR</a><a href="${esc(versionLink('vf'))}" class="version-segment-btn ${currentVersion === 'vf' ? 'active' : ''}">VF</a></div></div><div class="toolbar-group">${genreSelect}${sortBar}</div></div><div class="cards-grid">${cards}</div>${pagination}</section>`;
 
-  return layout(ctx, html, headExtra);
+  const catalogDesc = currentGenre
+    ? `Explorez ${ctx.title} (${currentGenre}) en streaming VF et VOSTFR sur NokaTV.`
+    : `Explorez tout le catalogue ${ctx.title} en streaming VF et VOSTFR sur NokaTV.`;
+  return layout(
+    {
+      ...ctx,
+      og: {
+        type: 'website',
+        title: `${ctx.title} en streaming — NokaTV`,
+        description: catalogDesc,
+        image: items[0]?.image_url || '',
+      },
+    },
+    html,
+    headExtra,
+  );
 }
 
 function renderDetail(ctx, variant) {
@@ -282,7 +353,22 @@ function renderDetail(ctx, variant) {
     html += `<section class="content-section" style="margin-top:28px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:8px;padding:18px"><h2 class="section-title">À propos de ${esc(item.title)}</h2><div style="color:var(--text-body);font-size:.9rem;line-height:1.65"><p>Regardez <strong>${esc(item.title)}</strong> ${item.year ? `(${esc(item.year)})` : ''} en streaming ${langLabel} HD sur NokaTV.${genres.length ? ` Genres: ${esc(genres.join(', '))}.` : ''} ${episodes.length} épisodes.</p>${synopsis ? `<p style="margin-top:8px">${esc(synopsis.slice(0, 400))}</p>` : ''}</div></section>`;
   }
 
-  return layout(ctx, html);
+  const detailOgType = item.type === 'movie' ? 'video.movie' : 'video.tv_show';
+  const detailMetaDesc =
+    synopsis ||
+    `Regardez ${item.title}${item.year ? ` (${item.year})` : ''} en streaming${item.version ? ` ${item.version}` : ' VF et VOSTFR'} sur NokaTV.`;
+  return layout(
+    {
+      ...ctx,
+      og: {
+        type: detailOgType,
+        title: `${item.title}${item.year ? ` (${item.year})` : ''} — NokaTV`,
+        description: detailMetaDesc,
+        image: item.image_url || '',
+      },
+    },
+    html,
+  );
 }
 
 function renderPlayer(ctx) {
@@ -291,6 +377,9 @@ function renderPlayer(ctx) {
   const episode = ctx.episode;
   const servers = play.servers ?? [];
   const episodes = item.episodes ?? [];
+  const genres = item.genres ?? [];
+  const synopsis = String(item.synopsis ?? '').trim();
+  const hasPlaylist = item.type !== 'movie' && episodes.length > 0;
   const dataItem = JSON.stringify({
     slug: item.slug,
     title: item.title,
@@ -298,21 +387,106 @@ function renderPlayer(ctx) {
     episode_title: episode?.title ?? '',
     url: `${ctx.path}${item.type === 'drama' ? `?source=${item.source}` : ''}`,
   });
+  const saveItem = JSON.stringify({
+    slug: item.slug,
+    title: item.title,
+    image: item.image_url,
+    type: item.type || 'movie',
+    source: item.source || 'coflix',
+  });
   const dataConfig = JSON.stringify(servers);
 
-  const playlist =
-    item.type !== 'movie' && episodes.length
-      ? `<div class="player-playlist-box"><div class="player-playlist-header"><h2 class="playlist-heading"><i class="fas fa-list-ol"></i> Épisodes (${episodes.length})</h2><div class="playlist-scroll-controls"><button type="button" class="playlist-arrow-btn" data-scroll="-1" aria-label="Précédent"><i class="fas fa-chevron-left"></i></button><button type="button" class="playlist-arrow-btn" data-scroll="1" aria-label="Suivant"><i class="fas fa-chevron-right"></i></button></div></div><div class="playlist-rail" id="playlist-rail">${episodes
-          .map((ep, idx) => {
-            const active = ep.id == play.episode_id;
-            return `<a class="player-ep-card ${active ? 'active' : ''}" href="${esc(playbackLink(item, ep.id))}"><div class="player-ep-thumb"><img src="${esc(item.image_url)}" alt="${esc(ep.title)}" loading="lazy"><div class="player-ep-thumb-overlay"></div><span class="player-ep-num-badge">${esc(ep.number || idx + 1)}</span>${active ? '<span class="player-ep-active-badge"><i class="fas fa-play"></i> En lecture</span>' : '<div class="player-ep-play-btn"><i class="fas fa-play"></i></div>'}</div><div class="player-ep-title-bar">${esc(ep.title)}</div></a>`;
-          })
-          .join('')}</div></div>`
+  const metaParts = [
+    episode ? `<span class="yt-meta-ep">${esc(episode.title)}</span>` : '',
+    item.version ? `<span>${esc(item.version)}</span>` : '',
+    item.year ? `<span>${esc(item.year)}</span>` : '',
+    item.status ? `<span>${esc(item.status)}</span>` : '',
+  ].filter(Boolean);
+
+  const navBtns = [
+    play.previous_episode_id
+      ? `<a href="${esc(playbackLink(item, play.previous_episode_id))}" class="yt-nav-btn" data-prev aria-label="Épisode précédent" title="Épisode précédent"><i class="fas fa-backward-step"></i></a>`
+      : '',
+    play.next_episode_id
+      ? `<a href="${esc(playbackLink(item, play.next_episode_id))}" class="yt-nav-btn yt-nav-btn--primary" data-next><span>Suivant</span><i class="fas fa-forward-step"></i></a>`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const actions = [
+    `<button type="button" class="yt-action hero-watchlist-btn" data-item="${esc(saveItem)}"><i class="fas fa-plus"></i> <span>Ma Liste</span></button>`,
+    `<button id="player-share-btn" class="yt-action" type="button"><i class="fas fa-share-nodes"></i> <span>Partager</span></button>`,
+    hasPlaylist
+      ? `<button id="player-theater-btn" class="yt-action yt-desktop-only" type="button" aria-pressed="false" title="Mode cinéma"><i class="fas fa-film"></i> <span>Cinéma</span></button>`
+      : '',
+    `<button id="player-fullscreen-btn" class="yt-action" type="button"><i class="fas fa-expand"></i> <span>Plein écran</span></button>`,
+    `<a href="${esc(detailLink(item))}" class="yt-action" title="Retour à la fiche"><i class="fas fa-circle-info"></i> <span>Fiche</span></a>`,
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const genreBase = item.type === 'anime' ? '/animes' : item.type === 'drama' ? '/dramas' : '/films';
+  const descGenres = genres.length
+    ? `<div class="yt-desc-genres">${genres
+        .slice(0, 6)
+        .map((g) => `<a href="${genreBase}?genre=${esc(encodeURIComponent(genreSlug(g)))}" class="yt-genre-tag">${esc(g)}</a>`)
+        .join('')}</div>`
+    : '';
+  const descBox =
+    synopsis || genres.length
+      ? `<div class="yt-desc-box" id="yt-desc">${synopsis ? `<p class="yt-desc-text is-clamped" id="yt-desc-text">${esc(synopsis)}</p>${synopsis.length > 140 ? '<button type="button" class="yt-desc-toggle" id="yt-desc-toggle" aria-expanded="false">Lire la suite</button>' : ''}` : ''}${descGenres}</div>`
       : '';
 
-  const html = `<div class="player-container-layout"><div class="player-header-bar"><div class="player-title-info"><a href="${esc(detailLink(item))}" class="player-back-btn" title="Retour à la fiche"><i class="fas fa-arrow-left"></i></a><div><h1 class="player-media-title">${esc(item.title)}</h1>${episode ? `<span class="player-ep-pill">${esc(episode.title)}</span>` : ''}</div></div><div class="player-nav-controls"><button id="player-share-btn" class="btn-share" type="button"><i class="fas fa-share-nodes"></i> Partager</button><button id="player-fullscreen-btn" class="player-ctrl-btn" type="button"><i class="fas fa-expand"></i> Plein écran</button>${play.previous_episode_id ? `<a href="${esc(playbackLink(item, play.previous_episode_id))}" class="player-ctrl-btn" data-prev><i class="fas fa-backward-step"></i> Précédent</a>` : ''}${play.next_episode_id ? `<a href="${esc(playbackLink(item, play.next_episode_id))}" class="player-ctrl-btn player-ctrl-btn--next" data-next>Suivant <i class="fas fa-forward-step"></i></a>` : ''}</div></div><div id="video-player" data-item="${esc(dataItem)}" data-config="${esc(dataConfig)}"><div class="theater-frame-box"><div class="player-frame-status">Chargement de l’interface…</div></div></div><noscript>${servers.map((s) => `<p><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></p>`).join('')}</noscript><details class="player-shortcuts-details"><summary>Raccourcis clavier</summary><div class="player-shortcuts-bar"><span><span class="shortcut-key">F</span> Plein écran</span><span><span class="shortcut-key">P</span> Épisode précédent</span><span><span class="shortcut-key">N</span> Épisode suivant</span></div></details>${playlist}</div>`;
+  let playlist = '';
+  if (hasPlaylist) {
+    const seasons = groupBySeason(episodes);
+    const activeSeason =
+      seasons.find(([, eps]) => eps.some((ep) => ep.id == play.episode_id))?.[0] ?? seasons[0]?.[0];
+    const seasonTabs =
+      seasons.length > 1
+        ? `<div class="yt-season-tabs" role="tablist" aria-label="Saisons">${seasons
+            .map(([num, eps]) => {
+              const isSel = num === activeSeason;
+              return `<button type="button" class="yt-season-tab${isSel ? ' active' : ''}" data-target-season="${esc(num)}" role="tab" aria-selected="${isSel ? 'true' : 'false'}">S${esc(num)} <small>${eps.length}</small></button>`;
+            })
+            .join('')}</div>`
+        : '';
+    const panes = seasons
+      .map(([num, eps]) => {
+        const hidden = seasons.length > 1 && num !== activeSeason;
+        const tiles = eps
+          .map((ep, idx) => {
+            const active = ep.id == play.episode_id;
+            const numLabel = padEp(ep.number || idx + 1);
+            return `<a class="yt-ep-tile${active ? ' active' : ''}" href="${esc(playbackLink(item, ep.id))}" title="${esc(ep.title)}"${active ? ' aria-current="true"' : ''}>${esc(numLabel)}</a>`;
+          })
+          .join('');
+        return `<div class="yt-ep-grid${hidden ? ' is-hidden' : ''}" data-season-pane="${esc(num)}">${tiles}</div>`;
+      })
+      .join('');
+    playlist = `<aside class="yt-secondary" aria-label="Épisodes"><div class="yt-playlist-card"><div class="yt-playlist-head"><h2 class="yt-playlist-title">Épisodes</h2><span class="yt-playlist-count">${episodes.length}</span></div>${seasonTabs}<div class="yt-ep-scroll" id="playlist-rail">${panes}</div></div></aside>`;
+  }
 
-  return layout(ctx, html);
+  const html = `<div class="yt-watch${hasPlaylist ? ' has-playlist' : ''}" id="yt-watch"><div class="yt-primary"><div class="yt-player-stage" id="yt-player-stage"><div id="video-player" data-item="${esc(dataItem)}" data-config="${esc(dataConfig)}"><div class="theater-frame-box"><div class="player-frame-status">Chargement de l’interface…</div></div></div></div><noscript>${servers.map((s) => `<p><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></p>`).join('')}</noscript><div class="yt-meta"><div class="yt-head-row"><div class="yt-title-block"><h1 class="yt-title">${esc(item.title)}</h1>${metaParts.length ? `<p class="yt-meta-line">${metaParts.join('<span class="yt-dot">·</span>')}</p>` : ''}</div>${navBtns ? `<div class="yt-nav-pair">${navBtns}</div>` : ''}</div><div class="yt-actions" role="toolbar" aria-label="Actions">${actions}</div>${descBox}<details class="player-shortcuts-details yt-shortcuts"><summary>Raccourcis clavier</summary><div class="player-shortcuts-bar"><span><span class="shortcut-key">F</span> Plein écran</span><span><span class="shortcut-key">P</span> Épisode précédent</span><span><span class="shortcut-key">N</span> Épisode suivant</span></div></details></div></div>${playlist}</div>`;
+
+  const playerOgDesc = episode
+    ? `Regardez ${item.title} — ${episode.title} en streaming${item.version ? ` ${item.version}` : ''} sur NokaTV.`
+    : synopsis || `Regardez ${item.title} en streaming sur NokaTV.`;
+  return layout(
+    {
+      ...ctx,
+      og: {
+        type: episode ? 'video.episode' : 'video.movie',
+        title: `${item.title}${episode ? ` — ${episode.title}` : ''} — NokaTV`,
+        description: playerOgDesc,
+        image: item.image_url || '',
+      },
+    },
+    html,
+    '',
+    'is-player-page',
+  );
 }
 
 function renderSearchForm(q, type) {

@@ -148,9 +148,43 @@ function nkIcone(d: string): SVGSVGElement {
   return svg;
 }
 
+const shouldLockLandscape=(videoEl?:HTMLVideoElement|null)=>{
+ const orient=screen.orientation as (ScreenOrientation & {lock?:(o:string)=>Promise<void>;unlock?:()=>void})|undefined;
+ if(!orient||typeof orient.lock!=='function')return false;
+ if(videoEl&&videoEl.videoWidth>0&&videoEl.videoHeight>videoEl.videoWidth)return false;
+ const isTouch=Boolean(window.matchMedia?.('(pointer: coarse)').matches)||/Android|Mobi/i.test(navigator.userAgent);
+ return isTouch;
+};
+
+const lockLandscape=(videoEl?:HTMLVideoElement|null)=>{
+ if(!shouldLockLandscape(videoEl))return;
+ const orient=screen.orientation as (ScreenOrientation & {lock?:(o:string)=>Promise<void>})|undefined;
+ try{void orient?.lock?.('landscape')?.catch(()=>{});}catch{}
+};
+
+const unlockOrientation=()=>{
+ const orient=screen.orientation as (ScreenOrientation & {unlock?:()=>void})|undefined;
+ try{orient?.unlock?.();}catch{}
+};
+
+const onFullscreenChange=()=>{
+ const doc=document as any;
+ const fsEl=(document.fullscreenElement||doc.webkitFullscreenElement) as HTMLElement|null;
+ if(fsEl){
+  if(fsEl.matches?.('.theater-frame-box,.nk-wrap')||fsEl.querySelector?.('.nk-wrap,video')){
+   lockLandscape(fsEl.tagName==='VIDEO'?(fsEl as HTMLVideoElement):fsEl.querySelector?.('video'));
+  }
+ }else{
+  unlockOrientation();
+ }
+};
+document.addEventListener('fullscreenchange',onFullscreenChange);
+document.addEventListener('webkitfullscreenchange',onFullscreenChange);
+
 const toggleFullscreen=(target?:HTMLElement|null,videoEl?:HTMLVideoElement|null)=>{
  const doc=document as any;
  if(document.fullscreenElement||doc.webkitFullscreenElement){
+  unlockOrientation();
   void (document.exitFullscreen?.()??doc.webkitExitFullscreen?.());
   return;
  }
@@ -161,13 +195,16 @@ const toggleFullscreen=(target?:HTMLElement|null,videoEl?:HTMLVideoElement|null)
   return;
  }
  if(target?.requestFullscreen){
-  void target.requestFullscreen().catch(()=>{
+  void target.requestFullscreen().then(()=>{
+   lockLandscape(videoEl);
+  }).catch(()=>{
    if(v&&typeof v.webkitEnterFullscreen==='function')v.webkitEnterFullscreen();
   });
   return;
  }
  if((target as any)?.webkitRequestFullscreen){
   (target as any).webkitRequestFullscreen();
+  lockLandscape(videoEl);
   return;
  }
  if(v&&typeof v.webkitEnterFullscreen==='function'){
@@ -183,7 +220,7 @@ function creerLecteur(
   opts?: { poster?: string; label?: string; onNext?: () => void }
 ) {
   const racine = document.createElement('div');
-  racine.className = 'nk-wrap';
+  racine.className = 'nk-wrap nk-loading';
   let engine: any = null;
 
   /* --- structure --- */
@@ -198,8 +235,14 @@ function creerLecteur(
         <button type="button" class="nk-loader-next" hidden>Essayer le serveur suivant</button>
       </div>
     </div>
+    <div class="nk-center" aria-hidden="false">
+      <button type="button" class="nk-cb" data-act="cbwd" aria-label="Reculer 10 secondes"></button>
+      <button type="button" class="nk-cb nk-cb-play" data-act="cplay" aria-label="Lecture / Pause"></button>
+      <button type="button" class="nk-cb" data-act="cfwd" aria-label="Avancer 10 secondes"></button>
+    </div>
     <div class="nk-ctl">
       <div class="nk-tl" role="slider" aria-label="Position" tabindex="0">
+        <div class="nk-scrub-tip" aria-hidden="true">0:00</div>
         <div class="nk-track"><div class="nk-buf"></div><div class="nk-fill"></div><div class="nk-knob"></div></div>
       </div>
       <div class="nk-row">
@@ -222,6 +265,9 @@ function creerLecteur(
   btn('bwd').append(nkIcone(IC.bwd));
   btn('fwd').append(nkIcone(IC.fwd));
   btn('play').append(nkIcone(IC.play));
+  btn('cbwd').append(nkIcone(IC.bwd));
+  btn('cplay').append(nkIcone(IC.play));
+  btn('cfwd').append(nkIcone(IC.fwd));
   btn('mute').append(nkIcone(IC.vol));
   btn('qual').prepend(nkIcone(IC.qual));
   btn('fs').append(nkIcone(IC.fs));
@@ -266,12 +312,16 @@ function creerLecteur(
       loaderEl.classList.remove('is-initial');
     }
     loaderEl.classList.remove('is-on');
+    racine.classList.remove('nk-loading');
   };
   const planifierSpinner = () => {
     if (!pretInitial || video.ended) return;
     if (waitTimer) clearTimeout(waitTimer);
     waitTimer = setTimeout(() => {
-      if (!video.ended) loaderEl.classList.add('is-on');
+      if (!video.ended) {
+        loaderEl.classList.add('is-on');
+        racine.classList.add('nk-loading');
+      }
     }, 250);
   };
   video.addEventListener('loadeddata', cacherLoader);
@@ -282,10 +332,10 @@ function creerLecteur(
   video.addEventListener('seeking', planifierSpinner);
   video.addEventListener('ended', cacherLoader);
   video.addEventListener('pause', () => {
-    if (pretInitial && !video.seeking && waitTimer) {
-      clearTimeout(waitTimer);
-      waitTimer = null;
+    if (pretInitial && !video.seeking) {
+      if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
       loaderEl.classList.remove('is-on');
+      racine.classList.remove('nk-loading');
     }
   });
 
@@ -305,28 +355,53 @@ function creerLecteur(
     $('[data-dur]').textContent = mmss(video.duration);
     proposerReprise();
   });
-  video.addEventListener('play', () => btn('play').replaceChildren(nkIcone(IC.pause)));
-  video.addEventListener('pause', () => { btn('play').replaceChildren(nkIcone(IC.play)); memoriser(); });
+  video.addEventListener('play', () => {
+    btn('play').replaceChildren(nkIcone(IC.pause));
+    btn('cplay').replaceChildren(nkIcone(IC.pause));
+    bouger();
+  });
+  video.addEventListener('pause', () => {
+    btn('play').replaceChildren(nkIcone(IC.play));
+    btn('cplay').replaceChildren(nkIcone(IC.play));
+    racine.classList.remove('nk-masque');
+    if (minuterie) { clearTimeout(minuterie); minuterie = null; }
+    memoriser();
+  });
   video.addEventListener('ended', oublier);
 
   const tl = $('.nk-tl');
+  const scrubTip = $('.nk-scrub-tip');
   let scrubbing = false;
   const seekAt = (clientX: number) => {
     const r = tl.getBoundingClientRect();
     if (!r.width || !video.duration) return;
     const ratio = Math.min(Math.max((clientX - r.left) / r.width, 0), 1);
-    video.currentTime = ratio * video.duration;
+    const target = ratio * video.duration;
+    video.currentTime = target;
+    scrubTip.textContent = mmss(target);
+    const px = Math.min(Math.max(ratio * r.width, 28), Math.max(r.width - 28, 28));
+    scrubTip.style.left = px + 'px';
     dessiner();
   };
   tl.addEventListener('pointerdown', (e) => {
     scrubbing = true;
+    tl.classList.add('is-scrubbing');
+    racine.classList.remove('nk-masque');
+    if (minuterie) { clearTimeout(minuterie); minuterie = null; }
     racine.querySelector('.nk-reprendre')?.remove();
     tl.setPointerCapture?.(e.pointerId);
     seekAt(e.clientX);
   });
   tl.addEventListener('pointermove', (e) => { if (scrubbing) seekAt(e.clientX); });
-  tl.addEventListener('pointerup', (e) => { scrubbing = false; tl.releasePointerCapture?.(e.pointerId); });
-  tl.addEventListener('pointercancel', () => { scrubbing = false; });
+  const endScrub = (e: PointerEvent) => {
+    if (!scrubbing) return;
+    scrubbing = false;
+    tl.classList.remove('is-scrubbing');
+    try { tl.releasePointerCapture?.(e.pointerId); } catch {}
+    bouger();
+  };
+  tl.addEventListener('pointerup', endScrub);
+  tl.addEventListener('pointercancel', endScrub);
   tl.addEventListener('keydown', (e) => {
     const k = (e as KeyboardEvent).key;
     if (k === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); sauter(NK_SAUT); }
@@ -343,9 +418,13 @@ function creerLecteur(
     racine.classList.add(delta < 0 ? 'nk-saut-arriere' : 'nk-saut-avant');
     setTimeout(() => racine.classList.remove('nk-saut-avant', 'nk-saut-arriere'), 240);
   };
-  btn('bwd').onclick = () => sauter(-NK_SAUT);
-  btn('fwd').onclick = () => sauter(NK_SAUT);
-  btn('play').onclick = () => { video.paused ? void video.play().catch(() => {}) : video.pause(); };
+  btn('bwd').onclick = () => { sauter(-NK_SAUT); bouger(); };
+  btn('fwd').onclick = () => { sauter(NK_SAUT); bouger(); };
+  btn('cbwd').onclick = (e) => { e.stopPropagation(); sauter(-NK_SAUT); bouger(); };
+  btn('cfwd').onclick = (e) => { e.stopPropagation(); sauter(NK_SAUT); bouger(); };
+  const togglePlay = () => { video.paused ? void video.play().catch(() => {}) : video.pause(); };
+  btn('play').onclick = () => { togglePlay(); bouger(); };
+  btn('cplay').onclick = (e) => { e.stopPropagation(); togglePlay(); bouger(); };
   const volRange = $<HTMLInputElement>('.nk-vol');
   const volOsd = $('.nk-vol-osd');
   let osdTimer: ReturnType<typeof setTimeout> | null = null;
@@ -399,7 +478,7 @@ function creerLecteur(
 
   /* --- menu qualité --- */
   const menu = $('.nk-menu');
-  btn('qual').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('nk-ouvert'); };
+  btn('qual').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('nk-ouvert'); bouger(); };
   menu.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('click', () => menu.classList.remove('nk-ouvert'));
 
@@ -515,16 +594,69 @@ function creerLecteur(
     racine.append(b);
   }
 
-  /* --- masquage de la barre --- */
+  /* --- masquage intelligent & gestes tactiles (tap / double-tap ±10 s) --- */
   let minuterie: ReturnType<typeof setTimeout> | null = null;
+  let tapTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastTapTime = 0;
+  let lastTapSide: 'left' | 'mid' | 'right' = 'mid';
+  let lastPointerType = 'mouse';
+
   const bouger = () => {
     racine.classList.remove('nk-masque');
     if (minuterie) clearTimeout(minuterie);
-    minuterie = setTimeout(() => { if (!video.paused) racine.classList.add('nk-masque'); }, 3000);
+    if (scrubbing || menu.classList.contains('nk-ouvert')) return;
+    const delay = lastPointerType === 'touch' ? 3500 : 3000;
+    minuterie = setTimeout(() => {
+      if (!video.paused && !scrubbing && !menu.classList.contains('nk-ouvert')) {
+        racine.classList.add('nk-masque');
+      }
+    }, delay);
   };
-  racine.addEventListener('mousemove', bouger);
-  racine.addEventListener('touchstart', bouger, {passive: true});
-  video.addEventListener('click', () => { video.paused ? void video.play().catch(() => {}) : video.pause(); });
+  const masquerMaintenant = () => {
+    if (video.paused || scrubbing || menu.classList.contains('nk-ouvert')) return;
+    if (minuterie) { clearTimeout(minuterie); minuterie = null; }
+    racine.classList.add('nk-masque');
+  };
+  racine.addEventListener('pointerdown', (e) => {
+    if (e.pointerType) lastPointerType = e.pointerType;
+  }, { passive: true });
+  racine.addEventListener('mousemove', (e) => {
+    if (lastPointerType === 'touch' && e.movementX === 0 && e.movementY === 0) return;
+    lastPointerType = 'mouse';
+    bouger();
+  });
+  video.addEventListener('click', (e) => {
+    if (menu.classList.contains('nk-ouvert')) {
+      menu.classList.remove('nk-ouvert');
+      bouger();
+      return;
+    }
+    if (lastPointerType !== 'touch') {
+      togglePlay();
+      bouger();
+      return;
+    }
+    const r = video.getBoundingClientRect();
+    const relX = r.width > 0 ? (e.clientX - r.left) / r.width : 0.5;
+    const side: 'left' | 'mid' | 'right' = relX < 0.38 ? 'left' : relX > 0.62 ? 'right' : 'mid';
+    const now = Date.now();
+    if (now - lastTapTime < 280 && side === lastTapSide) {
+      if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+      lastTapTime = 0;
+      if (side === 'left') { sauter(-NK_SAUT); bouger(); }
+      else if (side === 'right') { sauter(NK_SAUT); bouger(); }
+      else { togglePlay(); bouger(); }
+      return;
+    }
+    lastTapTime = now;
+    lastTapSide = side;
+    if (tapTimer) clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => {
+      tapTimer = null;
+      if (racine.classList.contains('nk-masque')) bouger();
+      else masquerMaintenant();
+    }, 240);
+  });
 
   /* --- raccourcis clavier (AZERTY via e.key) --- */
   const onKey = (e: KeyboardEvent) => {
@@ -573,6 +705,7 @@ function creerLecteur(
     brancher: (moteur: any) => { engine = moteur; },
     detruire: () => {
       if (minuterie) clearTimeout(minuterie);
+      if (tapTimer) clearTimeout(tapTimer);
       if (osdTimer) clearTimeout(osdTimer);
       if (reprendreTimer) clearTimeout(reprendreTimer);
       if (waitTimer) clearTimeout(waitTimer);
@@ -694,8 +827,9 @@ if(player)createApp({setup(){
  onBeforeUnmount(dispose);
  return()=>{
   const s=servers[selected.value];if(!s)return h('p',{class:'source-warning'},'Aucun lecteur compatible disponible.');
-  return[h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')))),
+  return[
 h('div',{class:'theater-frame-box'},!started.value?h('div',{class:'player-launch-panel'},[h('button',{class:'launch-player',onClick:()=>launch(false)},[h('span','▶'),h('strong','Lancer la lecture')]),h('p',s.name+' · '+s.version)]):direct(s)?null:h('iframe',{key:s.url,src:s.url,title:'Lecteur '+s.name,allow:'autoplay; fullscreen; encrypted-media; picture-in-picture',allowfullscreen:true,referrerpolicy:'strict-origin-when-cross-origin'})),
+h('div',{class:'servers-selector-bar','aria-label':'Choisir un serveur'},servers.map((server,i)=>h('button',{class:['server-pill-btn',i===selected.value?'active':''],onClick:()=>choose(i),'aria-pressed':i===selected.value},server.name+(server.version?' · '+server.version:'')))),
 
    error.value?h('p',{class:'source-warning',role:'status'},error.value):null,
    s.url.startsWith('http:')&&location.protocol==='https:'?h('p',{class:'source-warning'},'Ce serveur HTTP peut être bloqué sur une page HTTPS. Choisis un autre serveur.'):null,
@@ -716,7 +850,16 @@ document.querySelectorAll<HTMLButtonElement>('[data-target-season]').forEach(btn
 
 const fullscreen=()=>{toggleFullscreen(document.querySelector<HTMLElement>('.theater-frame-box'),document.querySelector<HTMLVideoElement>('.theater-frame-box video'));};
 document.getElementById('player-fullscreen-btn')?.addEventListener('click',fullscreen);
-document.getElementById('player-share-btn')?.addEventListener('click',async()=>{try{if(navigator.share)await navigator.share({title:document.title,url:location.href});else {await navigator.clipboard.writeText(location.href);const b=document.getElementById('player-share-btn');if(b)b.textContent='Lien copié';}}catch{}});
+const shareBtn=document.getElementById('player-share-btn');
+let shareResetTimer:ReturnType<typeof setTimeout>|null=null;
+shareBtn?.addEventListener('click',async()=>{try{if(navigator.share)await navigator.share({title:document.title,url:location.href});else{await navigator.clipboard.writeText(location.href);const orig=shareBtn.innerHTML;shareBtn.innerHTML='<i class="fas fa-check"></i> <span>Lien copié !</span>';if(shareResetTimer)clearTimeout(shareResetTimer);shareResetTimer=setTimeout(()=>{shareBtn.innerHTML=orig;shareResetTimer=null;},2000);}}catch{}});
+const ytWatch=document.getElementById('yt-watch'),theaterBtn=document.getElementById('player-theater-btn');
+const syncTheater=(on:boolean)=>{if(!ytWatch||!theaterBtn)return;ytWatch.classList.toggle('is-theater',on);theaterBtn.setAttribute('aria-pressed',String(on));theaterBtn.classList.toggle('is-active',on);const lbl=theaterBtn.querySelector('span');if(lbl)lbl.textContent=on?'Vue normale':'Cinéma';};
+if(ytWatch&&theaterBtn){try{syncTheater(localStorage.getItem('nokatv.theater')==='1');}catch{}theaterBtn.addEventListener('click',()=>{const next=!ytWatch.classList.contains('is-theater');syncTheater(next);try{localStorage.setItem('nokatv.theater',next?'1':'0');}catch{}});}
+const ytDescText=document.getElementById('yt-desc-text'),ytDescToggle=document.getElementById('yt-desc-toggle');
+ytDescToggle?.addEventListener('click',()=>{if(!ytDescText)return;const clamped=ytDescText.classList.toggle('is-clamped');ytDescToggle.textContent=clamped?'Lire la suite':'Réduire';ytDescToggle.setAttribute('aria-expanded',String(!clamped));});
+const plRail=document.getElementById('playlist-rail'),activeEp=plRail?.querySelector<HTMLElement>('.yt-ep-tile.active,.yt-ep-row.active');
+if(plRail&&activeEp){plRail.scrollTop=Math.max(0,activeEp.offsetTop-plRail.clientHeight/2+activeEp.clientHeight/2);}
 document.querySelectorAll<HTMLElement>('[data-scroll]').forEach(btn=>btn.addEventListener('click',()=>document.getElementById('playlist-rail')?.scrollBy({left:Number(btn.dataset.scroll)*500,behavior:'smooth'})));
 if(player)document.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.ctrlKey||e.metaKey||e.altKey)return;const key=e.key.toLowerCase();if(key==='f'){e.preventDefault();fullscreen();}else if(key==='n'||key==='p')document.querySelector<HTMLAnchorElement>(key==='n'?'[data-next]':'[data-prev]')?.click();});
 // Playback history is recorded only when the visitor actually launches a server.

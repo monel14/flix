@@ -242,6 +242,16 @@ export default {
       pathname = rawPath || '/';
     }
 
+    if (pathname === '/favicon.ico' && env.ASSETS) {
+      const iconRes = await env.ASSETS.fetch(new Request(new URL('/static/icons/icon.svg', url.origin)));
+      const hdrs = new Headers(iconRes.headers);
+      hdrs.set('Cache-Control', 'public, max-age=604800, immutable');
+      return new Response(request.method === 'HEAD' ? null : iconRes.body, {
+        status: iconRes.status,
+        headers: hdrs,
+      });
+    }
+
     // Serve static assets from Workers Static Assets directly (zero Worker CPU on cache)
     if (
       env.ASSETS &&

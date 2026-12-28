@@ -13,6 +13,7 @@ CFDETAIL='''<div id="watch-page" data-id="77" data-type="movie" data-ep-name="12
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
+    monkeypatch.setenv('MOVIES_SERIES_SOURCE', 'coflix')
     monkeypatch.setattr(c.cc,'coflix_get_html',AsyncMock(return_value=COFLIX))
     monkeypatch.setattr(c.cc,'coflix_get_json',AsyncMock(return_value={'message':[]}))
     monkeypatch.setattr(c.dc,'voirdrama_get_html',AsyncMock(return_value=WP))
