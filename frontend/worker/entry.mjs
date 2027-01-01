@@ -169,10 +169,30 @@ function baseHeaders(isIndexablePath) {
   };
 }
 
+const SITEMAP_LIMIT_PER_CATEGORY = 50;
+const DMCA_BLOCKED_PREFIXES = [
+  'butterfly',
+  'balls-up',
+  'over-your-dead-body',
+  'crime-101',
+  'the-last-sunrise',
+  'last-sunrise',
+  'une-famille-de-batards',
+  'famille-de-batards',
+  'pillion',
+  'fjord',
+];
+
+function isDmcaBlocked(slug) {
+  const s = String(slug || '').toLowerCase().trim();
+  if (!s) return false;
+  return DMCA_BLOCKED_PREFIXES.some((p) => s === p || s.startsWith(`${p}-`));
+}
+
 function sitemapItemPath(row) {
   const kind = String(row?.type ?? 'anime');
   const slug = String(row?.slug ?? '').trim();
-  if (!slug || slug.startsWith('-') || /\s/.test(slug)) return null;
+  if (!slug || slug.startsWith('-') || /\s/.test(slug) || isDmcaBlocked(slug)) return null;
   if (kind === 'movie' || kind === 'series') return `/film/${encodeURIComponent(slug)}`;
   if (kind === 'drama') {
     const source = String(row?.source ?? '');
@@ -182,13 +202,35 @@ function sitemapItemPath(row) {
   return `/anime/${encodeURIComponent(slug)}`;
 }
 
+async function fetchLatestCategoryPaths(api, endpoint, baseParams, maxPages, limit) {
+  const seen = new Set();
+  const paths = [];
+  for (let page = 1; page <= maxPages && paths.length < limit; page += 1) {
+    const data = await api.get(endpoint, { ...baseParams, page }, 600, 12000);
+    const items = Array.isArray(data?.items) ? data.items : [];
+    for (const row of items) {
+      const p = sitemapItemPath(row);
+      if (!p || seen.has(p)) continue;
+      seen.add(p);
+      paths.push(p);
+      if (paths.length >= limit) break;
+    }
+    if (!data?.pagination?.has_next) break;
+  }
+  return paths;
+}
+
 async function handleSitemap(request, env, ctx, pathname, sitemapMatch) {
+  const host = hostBaseUrl(env);
+  if (sitemapMatch) {
+    return Response.redirect(`${host}/sitemap.xml`, 301);
+  }
   const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
-  const cacheKey = new Request(`${new URL(request.url).origin}${pathname}`);
-  const kvKey = `sitemap_backup:${pathname}`;
+  const cacheKey = new Request(`${new URL(request.url).origin}/sitemap.xml`);
+  const kvKey = 'sitemap_backup:/sitemap.xml';
   const hdrs = {
     'Content-Type': 'application/xml; charset=utf-8',
-    'Cache-Control': 'public, max-age=300, s-maxage=1800',
+    'Cache-Control': 'public, max-age=300, s-maxage=3600',
     'X-Content-Type-Options': 'nosniff',
   };
   if (request.method === 'GET' && edgeCache) {
@@ -199,51 +241,45 @@ async function handleSitemap(request, env, ctx, pathname, sitemapMatch) {
       return res;
     }
   }
-  const host = hostBaseUrl(env);
-  let xml = null;
   try {
     const api = buildApiClient(env);
-    const inv = await api.get('sitemap-inventory', {}, 300, 15000);
-    const statics = {
-      movie: ['/', '/films', '/mentions-legales', '/contact', '/dmca'],
-      series: ['/series'],
-      anime: ['/animes'],
-      drama: ['/dramas'],
-    };
-    const chunks = {};
-    for (const kind of ['movie', 'series', 'anime', 'drama']) {
-      const list = [...(statics[kind] ?? [])];
-      for (const row of inv[kind] ?? []) {
-        const p = sitemapItemPath(row);
-        if (p) list.push(p);
+    const results = await Promise.allSettled([
+      fetchLatestCategoryPaths(api, 'movies', {}, 3, SITEMAP_LIMIT_PER_CATEGORY),
+      fetchLatestCategoryPaths(api, 'series', {}, 3, SITEMAP_LIMIT_PER_CATEGORY),
+      fetchLatestCategoryPaths(api, 'animes', {}, 4, SITEMAP_LIMIT_PER_CATEGORY),
+      fetchLatestCategoryPaths(api, 'dramas', { source: 'voirdrama' }, 4, SITEMAP_LIMIT_PER_CATEGORY),
+    ]);
+    const collected = [];
+    let okCount = 0;
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value.length > 0) {
+        okCount += 1;
+        collected.push(...r.value);
       }
-      const groups = [];
-      for (let i = 0; i < list.length; i += 10000) groups.push(list.slice(i, i + 10000));
-      chunks[kind] = groups;
     }
-    if (pathname === '/sitemap.xml') {
-      xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-      for (const kind of Object.keys(chunks)) {
-        chunks[kind].forEach((_, idx) => {
-          xml += `<sitemap><loc>${xmlEscape(`${host}/sitemap-${kind}-${idx + 1}.xml`)}</loc></sitemap>`;
-        });
-      }
-      xml += '</sitemapindex>';
-    } else {
-      const pageUrls = chunks[sitemapMatch[1]]?.[Number(sitemapMatch[2]) - 1];
-      if (!pageUrls) return new Response(null, { status: 404, headers: { ...hdrs, 'Cache-Control': 'public, max-age=60' } });
-      xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-      for (const p of pageUrls) xml += `<url><loc>${xmlEscape(`${host}${p}`)}</loc></url>`;
-      xml += '</urlset>';
+    if (okCount === 0) {
+      throw new ApiError(503);
     }
+    const statics = ['/', '/films', '/series', '/dramas', '/animes', '/mentions-legales', '/contact', '/dmca'];
+    const allPaths = [];
+    const seen = new Set();
+    for (const p of [...statics, ...collected]) {
+      if (seen.has(p)) continue;
+      seen.add(p);
+      allPaths.push(p);
+    }
+    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+    for (const p of allPaths) xml += `<url><loc>${xmlEscape(`${host}${p}`)}</loc></url>`;
+    xml += '</urlset>';
+
     const response = new Response(request.method === 'HEAD' ? null : xml, {
       status: 200,
       headers: { ...hdrs, 'X-Worker-Cache': 'MISS' },
     });
-    if (request.method === 'GET' && edgeCache && ctx?.waitUntil) {
+    if (request.method === 'GET' && okCount >= 2 && edgeCache && ctx?.waitUntil) {
       ctx.waitUntil(edgeCache.put(cacheKey, response.clone()));
     }
-    if (env.SITEMAP_KV && ctx?.waitUntil) {
+    if (okCount >= 2 && env.SITEMAP_KV && ctx?.waitUntil) {
       const last = kvWrittenAt.get(kvKey) || 0;
       const nowMs = Date.now();
       if (nowMs - last >= KV_BACKUP_MIN_INTERVAL_MS) {
@@ -432,7 +468,7 @@ export default {
 
       // Edge DMCA takedown guard (instant 404 even if origin API is slow/down)
       const dmcaSlug = (detailMatch?.[2] || playerMatch?.[2] || '').toLowerCase();
-      if (dmcaSlug && (dmcaSlug === 'fjord' || dmcaSlug.startsWith('fjord-'))) {
+      if (dmcaSlug && isDmcaBlocked(dmcaSlug)) {
         return await render('error.twig', 404, {
           title: 'Contenu indisponible',
           message: 'Cette fiche a été retirée.',
