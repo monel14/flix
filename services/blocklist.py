@@ -56,6 +56,9 @@ BLOCKED_SLUGS = {
     # Claim 27 - Pillion - www.noka-tv.xyz 1 URL (seul titre A24 visant noka-tv.xyz, pas de watchlist A24)
     # GSC: 0 clic / 4 imp - page pillion-vostfr
     "pillion",
+    # --- Cloudflare Abuse Report 069f3bbb0ffe07a3 (DigiGuardians Inc., 01/01/2027) ---
+    # Fjord (IMDb tt35410859) - nokatv.fun/film/fjord-truefrench
+    "fjord",
 }
 
 # === SOFT WATCHLIST - Titres Amazon des 2 notices Lumen ===

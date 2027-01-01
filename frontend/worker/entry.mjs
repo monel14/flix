@@ -171,8 +171,8 @@ function baseHeaders(isIndexablePath) {
 
 function sitemapItemPath(row) {
   const kind = String(row?.type ?? 'anime');
-  const slug = String(row?.slug ?? '');
-  if (!slug) return null;
+  const slug = String(row?.slug ?? '').trim();
+  if (!slug || slug.startsWith('-') || /\s/.test(slug)) return null;
   if (kind === 'movie' || kind === 'series') return `/film/${encodeURIComponent(slug)}`;
   if (kind === 'drama') {
     const source = String(row?.source ?? '');
@@ -182,48 +182,90 @@ function sitemapItemPath(row) {
   return `/anime/${encodeURIComponent(slug)}`;
 }
 
-async function handleSitemap(request, env, pathname, sitemapMatch) {
-  const api = buildApiClient(env);
-  const inv = await api.get('sitemap-inventory', {}, 300, 60000);
-  const host = hostBaseUrl(env);
-  const statics = {
-    movie: ['/', '/films', '/mentions-legales', '/contact', '/dmca'],
-    series: ['/series'],
-    anime: ['/animes'],
-    drama: ['/dramas'],
-  };
-  const chunks = {};
-  for (const kind of ['movie', 'series', 'anime', 'drama']) {
-    const list = [...(statics[kind] ?? [])];
-    for (const row of inv[kind] ?? []) {
-      const p = sitemapItemPath(row);
-      if (p) list.push(p);
-    }
-    const groups = [];
-    for (let i = 0; i < list.length; i += 10000) groups.push(list.slice(i, i + 10000));
-    chunks[kind] = groups;
-  }
+async function handleSitemap(request, env, ctx, pathname, sitemapMatch) {
+  const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(`${new URL(request.url).origin}${pathname}`);
+  const kvKey = `sitemap_backup:${pathname}`;
   const hdrs = {
     'Content-Type': 'application/xml; charset=utf-8',
-    'Cache-Control': 'public, max-age=300',
+    'Cache-Control': 'public, max-age=300, s-maxage=1800',
     'X-Content-Type-Options': 'nosniff',
   };
-  if (pathname === '/sitemap.xml') {
-    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-    for (const kind of Object.keys(chunks)) {
-      chunks[kind].forEach((_, idx) => {
-        xml += `<sitemap><loc>${xmlEscape(`${host}/sitemap-${kind}-${idx + 1}.xml`)}</loc></sitemap>`;
-      });
+  if (request.method === 'GET' && edgeCache) {
+    const hit = await edgeCache.match(cacheKey);
+    if (hit) {
+      const res = new Response(hit.body, hit);
+      res.headers.set('X-Worker-Cache', 'HIT');
+      return res;
     }
-    xml += '</sitemapindex>';
-    return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers: hdrs });
   }
-  const pageUrls = chunks[sitemapMatch[1]]?.[Number(sitemapMatch[2]) - 1];
-  if (!pageUrls) return new Response(null, { status: 404, headers: hdrs });
-  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-  for (const p of pageUrls) xml += `<url><loc>${xmlEscape(`${host}${p}`)}</loc></url>`;
-  xml += '</urlset>';
-  return new Response(request.method === 'HEAD' ? null : xml, { status: 200, headers: hdrs });
+  const host = hostBaseUrl(env);
+  let xml = null;
+  try {
+    const api = buildApiClient(env);
+    const inv = await api.get('sitemap-inventory', {}, 300, 15000);
+    const statics = {
+      movie: ['/', '/films', '/mentions-legales', '/contact', '/dmca'],
+      series: ['/series'],
+      anime: ['/animes'],
+      drama: ['/dramas'],
+    };
+    const chunks = {};
+    for (const kind of ['movie', 'series', 'anime', 'drama']) {
+      const list = [...(statics[kind] ?? [])];
+      for (const row of inv[kind] ?? []) {
+        const p = sitemapItemPath(row);
+        if (p) list.push(p);
+      }
+      const groups = [];
+      for (let i = 0; i < list.length; i += 10000) groups.push(list.slice(i, i + 10000));
+      chunks[kind] = groups;
+    }
+    if (pathname === '/sitemap.xml') {
+      xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+      for (const kind of Object.keys(chunks)) {
+        chunks[kind].forEach((_, idx) => {
+          xml += `<sitemap><loc>${xmlEscape(`${host}/sitemap-${kind}-${idx + 1}.xml`)}</loc></sitemap>`;
+        });
+      }
+      xml += '</sitemapindex>';
+    } else {
+      const pageUrls = chunks[sitemapMatch[1]]?.[Number(sitemapMatch[2]) - 1];
+      if (!pageUrls) return new Response(null, { status: 404, headers: { ...hdrs, 'Cache-Control': 'public, max-age=60' } });
+      xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+      for (const p of pageUrls) xml += `<url><loc>${xmlEscape(`${host}${p}`)}</loc></url>`;
+      xml += '</urlset>';
+    }
+    const response = new Response(request.method === 'HEAD' ? null : xml, {
+      status: 200,
+      headers: { ...hdrs, 'X-Worker-Cache': 'MISS' },
+    });
+    if (request.method === 'GET' && edgeCache && ctx?.waitUntil) {
+      ctx.waitUntil(edgeCache.put(cacheKey, response.clone()));
+    }
+    if (env.SITEMAP_KV && ctx?.waitUntil) {
+      const last = kvWrittenAt.get(kvKey) || 0;
+      const nowMs = Date.now();
+      if (nowMs - last >= KV_BACKUP_MIN_INTERVAL_MS) {
+        kvWrittenAt.set(kvKey, nowMs);
+        ctx.waitUntil(env.SITEMAP_KV.put(kvKey, xml, { expirationTtl: KV_BACKUP_TTL_SECONDS }).catch(() => {}));
+      }
+    }
+    return response;
+  } catch (err) {
+    if (env.SITEMAP_KV) {
+      try {
+        const kvXml = await env.SITEMAP_KV.get(kvKey, 'text');
+        if (kvXml) {
+          return new Response(request.method === 'HEAD' ? null : kvXml, {
+            status: 200,
+            headers: { ...hdrs, 'Cache-Control': 'public, max-age=60, s-maxage=60', 'X-Worker-Cache': 'KV-STALE' },
+          });
+        }
+      } catch {}
+    }
+    throw err;
+  }
 }
 
 export default {
@@ -388,8 +430,17 @@ export default {
       const playerMatch = /^\/(regarder-anime|regarder-drama|regarder)\/([A-Za-z0-9_-]{1,200})\/([A-Za-z0-9_-]{1,220})$/.exec(pathname);
       const sitemapMatch = /^\/sitemap-(movie|series|anime|drama)-([1-9][0-9]*)\.xml$/.exec(pathname);
 
+      // Edge DMCA takedown guard (instant 404 even if origin API is slow/down)
+      const dmcaSlug = (detailMatch?.[2] || playerMatch?.[2] || '').toLowerCase();
+      if (dmcaSlug && (dmcaSlug === 'fjord' || dmcaSlug.startsWith('fjord-'))) {
+        return await render('error.twig', 404, {
+          title: 'Contenu indisponible',
+          message: 'Cette fiche a été retirée.',
+        });
+      }
+
       if (pathname === '/sitemap.xml' || sitemapMatch) {
-        return await handleSitemap(request, env, pathname, sitemapMatch);
+        return await handleSitemap(request, env, ctx, pathname, sitemapMatch);
       }
 
       if (!sections[pathname] && !['/', '/recherche', '/backend/search'].includes(pathname) && !detailMatch && !playerMatch) {
